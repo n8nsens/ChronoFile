@@ -19,11 +19,11 @@ BOOL WINAPI ConsoleCtrlHandler(DWORD ctrlType) {
 
 int wmain(int argc, wchar_t** argv) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
-    _setmode(_fileno(stdout), _O_U16TEXT);
+    (void)_setmode(_fileno(stdout), _O_U16TEXT);
 
     const wchar_t* watchPath = (argc > 1) ? argv[1] : L"D:\\Kours_SP_3\\Test";
 
-    Storage storage(L"logs\\chrono.log");
+    Storage storage(L"logs\\chrono.log", L"metadata.db");
     Monitor monitor(watchPath, &storage);
 
     wprintf(L"ChronoFile started. Watching: %ls\n", watchPath);

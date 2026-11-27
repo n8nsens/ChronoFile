@@ -1,9 +1,14 @@
 #include "Storage.h"
+#include "Database.h"
 #include "Utils.h"
 #include "Hasher.h"
+#include <string>
 
-Storage::Storage(const std::wstring& logPath) : m_hLogFile(INVALID_HANDLE_VALUE) {
+Storage::Storage(const std::wstring& logPath, const std::wstring& dbPath)
+    : m_hLogFile(INVALID_HANDLE_VALUE) {
     InitLogFile(logPath);
+    m_db = std::make_unique<Database>(dbPath);
+    m_db->Init();
 }
 
 Storage::~Storage() {
@@ -60,6 +65,41 @@ void Storage::RemovePendingFile(const std::wstring& absPath) {
     m_pendingFiles.erase(absPath);
 }
 
+int64_t Storage::GetFileSize(const std::wstring& filePath) {
+    HANDLE hFile = CreateFileW(
+        filePath.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+
+    if (hFile == INVALID_HANDLE_VALUE) return 0;
+
+    LARGE_INTEGER fileSize;
+    GetFileSizeEx(hFile, &fileSize);
+    CloseHandle(hFile);
+
+    return fileSize.QuadPart;
+}
+
+int64_t Storage::GetUnixTimestamp() {
+    FILETIME ft;
+    GetSystemTimeAsFileTime(&ft);
+
+    // Конвертация FILETIME в Unix timestamp
+    // FILETIME = количество 100-наносекундных интервалов с 1 января 1601
+    // Unix timestamp = количество секунд с 1 января 1970
+    // Разница: 11644473600 секунд
+    ULARGE_INTEGER li;
+    li.LowPart = ft.dwLowDateTime;
+    li.HighPart = ft.dwHighDateTime;
+
+    return (li.QuadPart / 10000000) - 11644473600LL;
+}
+
 void Storage::ProcessPendingFiles() {
     auto now = std::chrono::steady_clock::now();
 
@@ -69,13 +109,54 @@ void Storage::ProcessPendingFiles() {
             std::wstring hash = Hasher::ComputeSHA256(absPath);
 
             if (!hash.empty()) {
+                // 1. Создаем папки хранения
                 CreateDirectoryW(L"storage", nullptr);
                 CreateDirectoryW(L"storage/hot", nullptr);
-                std::wstring destPath = L"storage/hot\\" + hash + L".bin";
 
-                if (CopyFileW(absPath.c_str(), destPath.c_str(), FALSE)) {
-                    wprintf(L"[STORAGE] %ls -> %ls\n", absPath.c_str(), destPath.c_str());
-                    LogEvent(L"SAVED", absPath);
+                std::wstring destPath = L"storage/hot\\" + hash + L".bin";
+                std::wstring tempPath = destPath + L".tmp";
+
+                // 2. Копируем во временный файл
+                if (CopyFileW(absPath.c_str(), tempPath.c_str(), FALSE)) {
+                    // 3. Сбрасываем буферы на диск
+                    HANDLE hTemp = CreateFileW(
+                        tempPath.c_str(),
+                        GENERIC_READ,
+                        FILE_SHARE_READ,
+                        nullptr,
+                        OPEN_EXISTING,
+                        FILE_ATTRIBUTE_NORMAL,
+                        nullptr
+                    );
+
+                    if (hTemp != INVALID_HANDLE_VALUE) {
+                        FlushFileBuffers(hTemp);
+                        CloseHandle(hTemp);
+
+                        // 4. Атомарно переименовываем
+                        if (MoveFileExW(tempPath.c_str(), destPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                            // 5. Получаем размер файла
+                            int64_t fileSize = GetFileSize(destPath);
+
+                            // 6. Получаем fileId из БД
+                            int64_t fileId = m_db->GetOrCreateFileId(absPath);
+
+                            // 7. Получаем Unix timestamp
+                            int64_t timestamp = GetUnixTimestamp();
+
+                            // 8. Сохраняем версию в БД (блоб уже на диске!)
+                            m_db->SaveVersion(fileId, Utils::WStringToUtf8(hash), fileSize, timestamp);
+
+                            wprintf(L"[STORAGE] %ls -> %ls\n", absPath.c_str(), destPath.c_str());
+                            LogEvent(L"SAVED", absPath);
+                        }
+                        else {
+                            wprintf(L"[STORAGE] MoveFileEx failed: %lu\n", GetLastError());
+                        }
+                    }
+                }
+                else {
+                    wprintf(L"[STORAGE] CopyFile failed: %lu\n", GetLastError());
                 }
             }
             it = m_pendingFiles.erase(it);

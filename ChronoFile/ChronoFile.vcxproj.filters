@@ -25,6 +25,9 @@
     <Filter Include="monitor">
       <UniqueIdentifier>{c126c4da-f9d4-4dbb-9b0d-b02e6bc319b2}</UniqueIdentifier>
     </Filter>
+    <Filter Include="db">
+      <UniqueIdentifier>{b790ade7-6809-418b-aaaa-c19e01683f74}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -42,6 +45,12 @@
     <ClCompile Include="Monitor.cpp">
       <Filter>monitor</Filter>
     </ClCompile>
+    <ClCompile Include="sqlite3.c">
+      <Filter>db</Filter>
+    </ClCompile>
+    <ClCompile Include="Database.cpp">
+      <Filter>db</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Utils.h">
@@ -55,6 +64,15 @@
     </ClInclude>
     <ClInclude Include="Monitor.h">
       <Filter>monitor</Filter>
+    </ClInclude>
+    <ClInclude Include="sqlite3.h">
+      <Filter>db</Filter>
+    </ClInclude>
+    <ClInclude Include="sqlite3ext.h">
+      <Filter>db</Filter>
+    </ClInclude>
+    <ClInclude Include="Database.h">
+      <Filter>db</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>
