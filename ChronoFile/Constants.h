@@ -1,0 +1,34 @@
+#pragma once
+
+namespace ChronoFile {
+    namespace Const {
+
+        // Контролы главного окна
+        constexpr int ID_LIST_FOLDERS = 1001;
+        constexpr int ID_CONTENT_PLACEHOLDER = 1002;
+        constexpr int ID_STATUSBAR = 1003;
+
+        // Кнопки тулбара
+        constexpr int ID_BTN_ADD_FOLDER = 1101;
+        constexpr int ID_BTN_SETTINGS = 1102;
+        constexpr int ID_BTN_ABOUT = 1103;
+
+        // Экраны контента
+        constexpr int ID_LIST_FILES = 1201;
+        constexpr int ID_LIST_HISTORY = 1202;
+        constexpr int ID_DIFF_PANEL = 1203;
+        constexpr int ID_BTN_BACK = 1204;
+        constexpr int ID_LABEL_HEADER = 1205;
+
+        // Кнопки действий в таблицах (через NM_CLICK / custom)
+        constexpr int ID_BTN_HISTORY_FILE = 1301;
+        constexpr int ID_BTN_OPEN_FILE = 1302;
+        constexpr int ID_BTN_RESTORE = 1303;
+        constexpr int ID_BTN_COMPARE = 1304;
+
+        // Модальные диалоги (зарезервировано)
+        constexpr int ID_DLG_SETTINGS = 1401;
+        constexpr int ID_DLG_ABOUT = 1402;
+
+    } // namespace Const
+} // namespace ChronoFile
