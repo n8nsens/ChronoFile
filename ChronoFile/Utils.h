@@ -10,4 +10,5 @@ namespace Utils {
     const wchar_t* ActionToString(DWORD action);
     std::string WStringToUtf8(const std::wstring& wstr);
     std::wstring Utf8ToWString(const std::string& str);
+    std::wstring UnixToTimestamp(int64_t unixTime);
 }

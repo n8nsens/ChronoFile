@@ -1,6 +1,7 @@
-#include "Utils.h"
+﻿#include "Utils.h"
 #include <algorithm>
 #include <cwchar>
+#include <ctime>
 
 namespace Utils {
     std::wstring GetTimestamp() {
@@ -56,4 +57,13 @@ std::wstring Utils::Utf8ToWString(const std::string& str) {
     std::wstring wstrTo(size_needed, 0);
     MultiByteToWideChar(CP_UTF8, 0, str.c_str(), (int)str.size(), &wstrTo[0], size_needed);
     return wstrTo;
+}
+
+std::wstring Utils::UnixToTimestamp(int64_t unixTime) {
+    time_t t = (time_t)unixTime;
+    struct tm tm;
+    localtime_s(&tm, &t);
+    wchar_t buf[64];
+    wcsftime(buf, sizeof(buf), L"%Y-%m-%d %H:%M:%S", &tm);
+    return buf;
 }

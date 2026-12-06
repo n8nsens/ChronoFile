@@ -1,4 +1,4 @@
-#include "Storage.h"
+﻿#include "Storage.h"
 #include "Database.h"
 #include "Utils.h"
 #include "Hasher.h"
@@ -208,4 +208,28 @@ bool Storage::RestoreVersion(int64_t versionId) {
         }
         return false;
     }
+}
+
+void Storage::PrintHistory(const std::wstring& filePath) {
+    int64_t fileId = m_db->GetFileId(filePath);
+    if (fileId == -1) {
+        wprintf(L"Файл не найден в базе данных: %ls\n", filePath.c_str());
+        return;
+    }
+
+    std::vector<VersionInfo> versions = m_db->GetVersions(fileId);
+    if (versions.empty()) {
+        wprintf(L"История версий пуста для: %ls\n", filePath.c_str());
+        return;
+    }
+
+    wprintf(L"\nИстория версий для: %ls\n", filePath.c_str());
+    wprintf(L"---------------------------------------------------\n");
+    wprintf(L"ID\tДата и время\t\tХэш\n");
+
+    for (const auto& v : versions) {
+        std::wstring timeStr = Utils::UnixToTimestamp(v.created_at);
+        wprintf(L"%lld\t%ls\t%hs\n", v.id, timeStr.c_str(), v.sha256.c_str());
+    }
+    wprintf(L"---------------------------------------------------\n\n");
 }

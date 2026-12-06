@@ -21,12 +21,6 @@ int wmain(int argc, wchar_t** argv) {
     SetConsoleCtrlHandler(ConsoleCtrlHandler, TRUE);
     (void)_setmode(_fileno(stdout), _O_U16TEXT);
 
-    // ОТЛАДКА: выводим все аргументы
-    wprintf(L"[DEBUG] argc = %d\n", argc);
-    for (int i = 0; i < argc; i++) {
-        wprintf(L"[DEBUG] argv[%d] = '%ls'\n", i, argv[i]);
-    }
-
     // Режим восстановления: ChronoFile.exe --restore <version_id>
     if (argc >= 3 && std::wstring(argv[1]) == L"--restore") {
         // ... остальной код
@@ -54,6 +48,20 @@ int wmain(int argc, wchar_t** argv) {
             wprintf(L"Не удалось восстановить версию %lld.\n", versionId);
             return 1;
         }
+        return 0;
+    }
+    // Режим истории: ChronoFile.exe --history <полный_путь_к_файлу>
+    if (argc >= 3 && std::wstring(argv[1]) == L"--history") {
+        std::wstring filePath = argv[2];
+
+        wchar_t exePath[MAX_PATH];
+        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        std::wstring exeDir(exePath);
+        size_t lastSlash = exeDir.find_last_of(L"\\/");
+        if (lastSlash != std::wstring::npos) exeDir = exeDir.substr(0, lastSlash);
+
+        Storage storage(exeDir + L"\\logs\\chrono.log", exeDir + L"\\metadata.db");
+        storage.PrintHistory(filePath);
         return 0;
     }
 

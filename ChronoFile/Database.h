@@ -35,6 +35,7 @@ public:
     };
 
     BlobInfo GetVersionInfo(int64_t versionId);
+    int64_t GetFileId(const std::wstring& path);
 
 private:
     void* m_db; // Указатель на sqlite3 (скрываем C-структуру)

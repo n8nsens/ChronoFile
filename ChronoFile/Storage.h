@@ -19,6 +19,7 @@ public:
 
     // Восстанавливает версию по её ID из БД
     bool RestoreVersion(int64_t versionId);
+    void PrintHistory(const std::wstring& filePath);
 
 private:
     HANDLE m_hLogFile;

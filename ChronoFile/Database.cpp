@@ -1,4 +1,4 @@
-#include "Database.h"
+﻿#include "Database.h"
 #include "sqlite3.h"
 #include "Utils.h" // Для WStringToUtf8
 #include <stdexcept>
@@ -180,4 +180,20 @@ Database::BlobInfo Database::GetVersionInfo(int64_t versionId) {
 
     sqlite3_finalize(stmt);
     return info;
+}
+
+int64_t Database::GetFileId(const std::wstring& path) {
+    std::string utf8Path = Utils::WStringToUtf8(path);
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = "SELECT id FROM files WHERE path = ?;";
+
+    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
+
+    int64_t fileId = -1;
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        fileId = sqlite3_column_int64(stmt, 0);
+    }
+    sqlite3_finalize(stmt);
+    return fileId;
 }
