@@ -166,3 +166,46 @@ void Storage::ProcessPendingFiles() {
         }
     }
 }
+
+bool Storage::RestoreVersion(int64_t versionId) {
+    // 1. Получаем информацию о версии из БД
+    Database::BlobInfo info = m_db->GetVersionInfo(versionId);
+
+    if (info.sha256.empty() || info.filePath.empty()) {
+        wprintf(L"[RESTORE] Версия %lld не найдена в БД\n", versionId);
+        return false;
+    }
+
+    // 2. Формируем путь к блобу
+    std::wstring blobPath = L"storage/hot/" + Utils::Utf8ToWString(info.sha256) + L".bin";
+    std::wstring destPath = Utils::Utf8ToWString(info.filePath);
+
+    // 3. Проверяем, существует ли блоб
+    if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        wprintf(L"[RESTORE] Блоб не найден: %ls\n", blobPath.c_str());
+        return false;
+    }
+
+    // 4. Создаём родительскую папку, если её нет
+    size_t lastSlash = destPath.find_last_of(L"\\/");
+    if (lastSlash != std::wstring::npos) {
+        CreateDirectoryW(destPath.substr(0, lastSlash).c_str(), nullptr);
+    }
+
+    // 5. Копируем блоб обратно в оригинальный путь
+    if (CopyFileW(blobPath.c_str(), destPath.c_str(), FALSE)) {
+        wprintf(L"[RESTORE] Восстановлено: %ls (версия %lld)\n", destPath.c_str(), versionId);
+        LogEvent(L"RESTORED", destPath);
+        return true;
+    }
+    else {
+        DWORD err = GetLastError();
+        if (err == ERROR_SHARING_VIOLATION) {
+            wprintf(L"[RESTORE] Файл занят другой программой: %ls\n", destPath.c_str());
+        }
+        else {
+            wprintf(L"[RESTORE] Ошибка копирования (код %lu): %ls\n", err, destPath.c_str());
+        }
+        return false;
+    }
+}

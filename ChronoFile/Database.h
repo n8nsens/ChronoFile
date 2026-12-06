@@ -28,6 +28,14 @@ public:
     // Получить все версии для конкретного файла (для будущего UI)
     std::vector<VersionInfo> GetVersions(int64_t fileId);
 
+    struct BlobInfo {
+        std::string sha256;
+        std::string filePath;  // оригинальный путь файла
+        int64_t created_at;
+    };
+
+    BlobInfo GetVersionInfo(int64_t versionId);
+
 private:
     void* m_db; // Указатель на sqlite3 (скрываем C-структуру)
 

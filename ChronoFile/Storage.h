@@ -17,6 +17,9 @@ public:
     void ProcessPendingFiles();
     void LogEvent(const wchar_t* action, const std::wstring& filename);
 
+    // Восстанавливает версию по её ID из БД
+    bool RestoreVersion(int64_t versionId);
+
 private:
     HANDLE m_hLogFile;
     std::map<std::wstring, std::chrono::steady_clock::time_point> m_pendingFiles;

@@ -152,3 +152,32 @@ std::vector<VersionInfo> Database::GetVersions(int64_t fileId) {
 
     return versions;
 }
+
+Database::BlobInfo Database::GetVersionInfo(int64_t versionId) {
+    BlobInfo info;
+    sqlite3_stmt* stmt = nullptr;
+
+    const char* sql =
+        "SELECT v.blob_sha256, f.path, v.created_at "
+        "FROM versions v "
+        "JOIN files f ON v.file_id = f.id "
+        "WHERE v.id = ?;";
+
+    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    sqlite3_bind_int64(stmt, 1, versionId);
+
+    int stepResult = sqlite3_step(stmt);
+    if (stepResult == SQLITE_ROW) {
+        info.sha256 = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        info.filePath = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        info.created_at = sqlite3_column_int64(stmt, 2);
+    }
+    else {
+        // Отладка: выводим код результата
+        fprintf(stderr, "[DB DEBUG] GetVersionInfo(%lld): sqlite3_step returned %d (SQLITE_ROW=%d, SQLITE_DONE=%d)\n",
+            versionId, stepResult, SQLITE_ROW, SQLITE_DONE);
+    }
+
+    sqlite3_finalize(stmt);
+    return info;
+}
