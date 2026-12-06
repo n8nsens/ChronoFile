@@ -42,22 +42,34 @@ public:
 private:
     HWND m_hwnd = nullptr;
 
-    // Кнопки тулбара (прямые дети главного окна)
+    // Кнопки (прямые дети главного окна)
     HWND m_hBtnAddFolder = nullptr;
     HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
     HWND m_hBtnBack = nullptr;
 
-    // Основные контролы (все — прямые дети главного окна)
-    HWND m_hSidebar = nullptr;   // ListView папок
-    HWND m_hLabelHeader = nullptr;   // заголовок области контента
+    // Основные контролы
+    HWND m_hSidebar = nullptr;
+    HWND m_hLabelHeader = nullptr;
     HWND m_hListFiles = nullptr;
     HWND m_hListHistory = nullptr;
     HWND m_hDiffPanel = nullptr;
     HWND m_hStatusBar = nullptr;
 
+    // Тонкие разделители (STATIC-линии 1px)
+    HWND m_hSepUnderToolbar = nullptr;
+    HWND m_hSepSidebar = nullptr;
+    HWND m_hSepAboveStatus = nullptr;
+
     HFONT m_hFont = nullptr;
     HFONT m_hFontBold = nullptr;
+    HFONT m_hFontTitle = nullptr;
+
+    // Кисти для окраски зон
+    HBRUSH m_hbrWindow = nullptr;    // фон окна / тулбар (белый)
+    HBRUSH m_hbrSidebar = nullptr;   // сайдбар (светло-серый)
+    HBRUSH m_hbrStatus = nullptr;    // статусбар (серый)
+    HBRUSH m_hbrSeparator = nullptr; // линии-разделители
 
     // Данные
     std::vector<FolderInfo>  m_folders;
@@ -89,4 +101,6 @@ private:
     void GoBack();
     void OnCommand(int id);
     void UpdateStatus(const std::wstring& text);
+
+    LRESULT OnCtlColorStatic(WPARAM wParam, LPARAM lParam);
 };
