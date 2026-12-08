@@ -42,19 +42,14 @@ public:
 private:
     HWND m_hwnd = nullptr;
 
-    // Кнопки тулбара
     HWND m_hBtnAddFolder = nullptr;
     HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
-
-    // Кнопки действий с файлом (справа от заголовка)
+    HWND m_hBtnBack = nullptr;
     HWND m_hBtnFileHistory = nullptr;
     HWND m_hBtnFileOpen = nullptr;
+    HWND m_hBtnFileCompare = nullptr;
 
-    // Кнопка "Назад"
-    HWND m_hBtnBack = nullptr;
-
-    // Основные контролы
     HWND m_hSidebar = nullptr;
     HWND m_hLabelHeader = nullptr;
     HWND m_hListFiles = nullptr;
@@ -62,7 +57,6 @@ private:
     HWND m_hDiffPanel = nullptr;
     HWND m_hStatusBar = nullptr;
 
-    // Разделители
     HWND m_hSepUnderToolbar = nullptr;
     HWND m_hSepSidebar = nullptr;
     HWND m_hSepAboveStatus = nullptr;
@@ -71,21 +65,18 @@ private:
     HFONT m_hFontBold = nullptr;
     HFONT m_hFontTitle = nullptr;
 
-    // Кисти
     HBRUSH m_hbrWindow = nullptr;
     HBRUSH m_hbrSidebar = nullptr;
     HBRUSH m_hbrStatus = nullptr;
     HBRUSH m_hbrSeparator = nullptr;
 
-    // Данные
     std::vector<FolderInfo>  m_folders;
     std::vector<FileInfo>    m_currentFiles;
     std::vector<VersionInfo> m_currentVersions;
 
-    // Состояние
     ContentView m_currentView = ContentView::Empty;
     int m_selectedFolderIndex = -1;
-    int m_selectedFileIndex = -1;  // индекс выбранного файла
+    int m_selectedFileIndex = -1;
     std::wstring m_selectedFileName;
 
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -107,6 +98,7 @@ private:
     void OnFileSelected(int index);
     void OnFileHistoryClicked();
     void OnFileOpenClicked();
+    void OnFileCompareClicked();
     void OnVersionSelected(int index);
     void GoBack();
     void OnCommand(int id);

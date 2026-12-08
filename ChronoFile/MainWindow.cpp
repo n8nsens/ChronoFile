@@ -41,9 +41,9 @@ HWND MainWindow::Create(HINSTANCE hInstance) {
     );
 
     m_hbrWindow = CreateSolidBrush(RGB(255, 255, 255));
-    m_hbrSidebar = CreateSolidBrush(RGB(248, 248, 250));
-    m_hbrStatus = CreateSolidBrush(RGB(240, 240, 242));
-    m_hbrSeparator = CreateSolidBrush(RGB(210, 210, 215));
+    m_hbrSidebar = CreateSolidBrush(RGB(246, 247, 249));
+    m_hbrStatus = CreateSolidBrush(RGB(243, 244, 246));
+    m_hbrSeparator = CreateSolidBrush(RGB(220, 220, 225));
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof(wc);
@@ -98,27 +98,27 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     // ---- Кнопки тулбара ----
     m_hBtnAddFolder = CreateWindowExW(
-        0, L"BUTTON", ChronoFile::Strings::BTN_ADD_FOLDER,
+        0, L"BUTTON", L"＋ Папка",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad, (toolbarH - btnH) / 2, btnW, btnH,
+        pad, (toolbarH - btnH) / 2, 100, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ADD_FOLDER,
         GetModuleHandleW(nullptr), nullptr
     );
     SendMessageW(m_hBtnAddFolder, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
     m_hBtnSettings = CreateWindowExW(
-        0, L"BUTTON", ChronoFile::Strings::BTN_SETTINGS,
+        0, L"BUTTON", L"⚙",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + btnW + sp, (toolbarH - btnH) / 2, btnW, btnH,
+        pad + 100 + sp, (toolbarH - btnH) / 2, 40, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_SETTINGS,
         GetModuleHandleW(nullptr), nullptr
     );
     SendMessageW(m_hBtnSettings, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
     m_hBtnAbout = CreateWindowExW(
-        0, L"BUTTON", ChronoFile::Strings::BTN_ABOUT,
+        0, L"BUTTON", L"?",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + (btnW + sp) * 2, (toolbarH - btnH) / 2, btnW, btnH,
+        pad + 100 + sp + 40 + sp, (toolbarH - btnH) / 2, 40, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ABOUT,
         GetModuleHandleW(nullptr), nullptr
     );
@@ -126,7 +126,7 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     // ---- Кнопка "Назад" ----
     m_hBtnBack = CreateWindowExW(
-        0, L"BUTTON", ChronoFile::Strings::BTN_BACK,
+        0, L"BUTTON", L"← Назад",
         WS_CHILD | BS_PUSHBUTTON,
         0, 0, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_BACK,
@@ -134,11 +134,11 @@ void MainWindow::CreateControls(HWND hwnd) {
     );
     SendMessageW(m_hBtnBack, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    // ---- Кнопки действий с файлом (изначально неактивны) ----
+    // ---- Кнопки действий с файлом ----
     m_hBtnFileHistory = CreateWindowExW(
         0, L"BUTTON", L"История",
         WS_CHILD | BS_PUSHBUTTON,
-        0, 0, 100, btnH,
+        0, 0, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_FILE_HISTORY,
         GetModuleHandleW(nullptr), nullptr
     );
@@ -148,12 +148,22 @@ void MainWindow::CreateControls(HWND hwnd) {
     m_hBtnFileOpen = CreateWindowExW(
         0, L"BUTTON", L"Открыть",
         WS_CHILD | BS_PUSHBUTTON,
-        0, 0, 100, btnH,
+        0, 0, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_FILE_OPEN,
         GetModuleHandleW(nullptr), nullptr
     );
     SendMessageW(m_hBtnFileOpen, WM_SETFONT, (WPARAM)m_hFont, TRUE);
     EnableWindow(m_hBtnFileOpen, FALSE);
+
+    m_hBtnFileCompare = CreateWindowExW(
+        0, L"BUTTON", L"Сравнить",
+        WS_CHILD | BS_PUSHBUTTON,
+        0, 0, 90, btnH,
+        hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_FILE_COMPARE,
+        GetModuleHandleW(nullptr), nullptr
+    );
+    SendMessageW(m_hBtnFileCompare, WM_SETFONT, (WPARAM)m_hFont, TRUE);
+    EnableWindow(m_hBtnFileCompare, FALSE);
 
     // ---- Разделители ----
     m_hSepUnderToolbar = CreateWindowExW(
@@ -180,13 +190,13 @@ void MainWindow::CreateControls(HWND hwnd) {
     SendMessageW(m_hSidebar, WM_SETFONT, (WPARAM)m_hFont, TRUE);
     ListView_SetExtendedListViewStyle(m_hSidebar,
         LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-    SendMessageW(m_hSidebar, LVM_SETBKCOLOR, 0, (LPARAM)RGB(248, 248, 250));
+    SendMessageW(m_hSidebar, LVM_SETBKCOLOR, 0, (LPARAM)RGB(246, 247, 249));
 
     {
         LVCOLUMNW col = {};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_FOLDER;
+        col.pszText = (LPWSTR)L"Папка";
         col.cx = 150; col.iSubItem = 0;
         ListView_InsertColumn(m_hSidebar, 0, &col);
 
@@ -201,7 +211,7 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     // ---- Заголовок ----
     m_hLabelHeader = CreateWindowExW(
-        0, L"STATIC", ChronoFile::Strings::MSG_EMPTY_STATE,
+        0, L"STATIC", L"",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 0, 0,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_LABEL_HEADER,
@@ -209,7 +219,7 @@ void MainWindow::CreateControls(HWND hwnd) {
     );
     SendMessageW(m_hLabelHeader, WM_SETFONT, (WPARAM)m_hFontTitle, TRUE);
 
-    // ---- Список файлов (БЕЗ колонки "Действия") ----
+    // ---- Список файлов ----
     m_hListFiles = CreateWindowExW(
         0, WC_LISTVIEWW, nullptr,
         WS_CHILD | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
@@ -226,15 +236,15 @@ void MainWindow::CreateControls(HWND hwnd) {
         LVCOLUMNW col = {};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_FILENAME;
+        col.pszText = (LPWSTR)L"Имя";
         col.cx = 300; col.iSubItem = 0;
         ListView_InsertColumn(m_hListFiles, 0, &col);
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_FILE_DATE;
+        col.pszText = (LPWSTR)L"Дата";
         col.cx = 150; col.iSubItem = 1;
         ListView_InsertColumn(m_hListFiles, 1, &col);
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_FILE_SIZE;
+        col.pszText = (LPWSTR)L"Размер";
         col.cx = 90; col.iSubItem = 2;
         ListView_InsertColumn(m_hListFiles, 2, &col);
     }
@@ -256,33 +266,26 @@ void MainWindow::CreateControls(HWND hwnd) {
         LVCOLUMNW col = {};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_VERSION_NUM;
-        col.cx = 50; col.iSubItem = 0;
+        col.pszText = (LPWSTR)L"Версия";
+        col.cx = 60; col.iSubItem = 0;
         ListView_InsertColumn(m_hListHistory, 0, &col);
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_VERSION_DATE;
+        col.pszText = (LPWSTR)L"Дата";
         col.cx = 150; col.iSubItem = 1;
         ListView_InsertColumn(m_hListHistory, 1, &col);
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_VERSION_SIZE;
+        col.pszText = (LPWSTR)L"Размер";
         col.cx = 90; col.iSubItem = 2;
         ListView_InsertColumn(m_hListHistory, 2, &col);
 
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_VERSION_HASH;
+        col.pszText = (LPWSTR)L"Хэш";
         col.cx = 160; col.iSubItem = 3;
         ListView_InsertColumn(m_hListHistory, 3, &col);
-
-        col.pszText = (LPWSTR)ChronoFile::Strings::COL_VERSION_ACTIONS;
-        col.cx = 200; col.iSubItem = 4;
-        ListView_InsertColumn(m_hListHistory, 4, &col);
     }
 
-    // ---- Diff-панель ----
+    // ---- Diff-панель (пустая, без текста-заглушки) ----
     m_hDiffPanel = CreateWindowExW(
-        0, L"STATIC",
-        L"Сравнение версий\n\n"
-        L"Здесь отображаются различия между выбранными версиями файла.\n"
-        L"Добавленные строки подсвечиваются зелёным, удалённые — красным.",
+        0, L"STATIC", L"",
         WS_CHILD | SS_CENTER,
         0, 0, 0, 0,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_DIFF_PANEL,
@@ -292,7 +295,7 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     // ---- Статусбар ----
     m_hStatusBar = CreateWindowExW(
-        0, L"STATIC", ChronoFile::Strings::STATUS_READY,
+        0, L"STATIC", L"Готово",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
         0, 0, 0, 0,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_STATUSBAR,
@@ -307,7 +310,7 @@ void MainWindow::CreateControls(HWND hwnd) {
 // ==================== Layout ====================
 
 void MainWindow::LayoutControls(int width, int height) {
-    if (width < 200 || height < 150) return;
+    if (!m_hwnd || width < 200 || height < 150) return;
 
     const int toolbarH = ChronoFile::Layout::TOOLBAR_HEIGHT;
     const int statusH = ChronoFile::Layout::STATUSBAR_HEIGHT;
@@ -323,60 +326,103 @@ void MainWindow::LayoutControls(int width, int height) {
     int listH = middleH - headerH;
     if (listH < 40) listH = 40;
 
-    HDWP hdwp = BeginDeferWindowPos(13);
+    int validCount = 0;
+    if (m_hSidebar) validCount++;
+    if (m_hSepUnderToolbar) validCount++;
+    if (m_hSepSidebar) validCount++;
+    if (m_hSepAboveStatus) validCount++;
+    if (m_hBtnBack) validCount++;
+    if (m_hLabelHeader) validCount++;
+    if (m_hBtnFileHistory) validCount++;
+    if (m_hBtnFileOpen) validCount++;
+    if (m_hBtnFileCompare) validCount++;
+    if (m_hListFiles) validCount++;
+    if (m_hListHistory) validCount++;
+    if (m_hDiffPanel) validCount++;
+    if (m_hStatusBar) validCount++;
 
-    // Сайдбар
-    hdwp = DeferWindowPos(hdwp, m_hSidebar, nullptr,
-        0, toolbarH + 1, sidebarW, middleH, SWP_NOZORDER);
+    if (validCount == 0) return;
 
-    // Разделители
-    hdwp = DeferWindowPos(hdwp, m_hSepUnderToolbar, nullptr,
-        0, toolbarH, width, 1, SWP_NOZORDER);
-    hdwp = DeferWindowPos(hdwp, m_hSepSidebar, nullptr,
-        sidebarW, toolbarH + 1, 1, middleH, SWP_NOZORDER);
-    hdwp = DeferWindowPos(hdwp, m_hSepAboveStatus, nullptr,
-        0, height - statusH - 1, width, 1, SWP_NOZORDER);
+    HDWP hdwp = BeginDeferWindowPos(validCount);
+    if (!hdwp) return;
 
-    // Кнопка Назад + заголовок + кнопки действий
+    if (m_hSidebar) {
+        hdwp = DeferWindowPos(hdwp, m_hSidebar, nullptr,
+            0, toolbarH + 1, sidebarW, middleH, SWP_NOZORDER);
+    }
+
+    if (m_hSepUnderToolbar) {
+        hdwp = DeferWindowPos(hdwp, m_hSepUnderToolbar, nullptr,
+            0, toolbarH, width, 1, SWP_NOZORDER);
+    }
+    if (m_hSepSidebar) {
+        hdwp = DeferWindowPos(hdwp, m_hSepSidebar, nullptr,
+            sidebarW, toolbarH + 1, 1, middleH, SWP_NOZORDER);
+    }
+    if (m_hSepAboveStatus) {
+        hdwp = DeferWindowPos(hdwp, m_hSepAboveStatus, nullptr,
+            0, height - statusH - 1, width, 1, SWP_NOZORDER);
+    }
+
     bool showBack = (m_currentView == ContentView::History || m_currentView == ContentView::Diff);
     bool showFileActions = (m_currentView == ContentView::Files);
 
     if (showBack) {
-        hdwp = DeferWindowPos(hdwp, m_hBtnBack, nullptr,
-            contentX + pad, toolbarH + 1 + (headerH - btnH) / 2,
-            90, btnH, SWP_NOZORDER);
-        hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
-            contentX + pad + 100, toolbarH + 1, contentW - pad - 110, headerH, SWP_NOZORDER);
+        if (m_hBtnBack) {
+            hdwp = DeferWindowPos(hdwp, m_hBtnBack, nullptr,
+                contentX + pad, toolbarH + 1 + (headerH - btnH) / 2,
+                90, btnH, SWP_NOZORDER);
+        }
+        if (m_hLabelHeader) {
+            hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
+                contentX + pad + 100, toolbarH + 1, contentW - pad - 110, headerH, SWP_NOZORDER);
+        }
     }
     else if (showFileActions) {
-        // Кнопки "История" и "Открыть" справа от заголовка
-        int labelWidth = contentW - 220 - pad * 2;
+        int labelWidth = contentW - 310 - pad * 2;
         if (labelWidth < 100) labelWidth = 100;
 
-        hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
-            contentX + pad, toolbarH + 1, labelWidth, headerH, SWP_NOZORDER);
-
-        hdwp = DeferWindowPos(hdwp, m_hBtnFileHistory, nullptr,
-            contentX + pad + labelWidth + 10, toolbarH + 1 + (headerH - btnH) / 2,
-            100, btnH, SWP_NOZORDER);
-
-        hdwp = DeferWindowPos(hdwp, m_hBtnFileOpen, nullptr,
-            contentX + pad + labelWidth + 120, toolbarH + 1 + (headerH - btnH) / 2,
-            100, btnH, SWP_NOZORDER);
+        if (m_hLabelHeader) {
+            hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
+                contentX + pad, toolbarH + 1, labelWidth, headerH, SWP_NOZORDER);
+        }
+        if (m_hBtnFileHistory) {
+            hdwp = DeferWindowPos(hdwp, m_hBtnFileHistory, nullptr,
+                contentX + pad + labelWidth + 10, toolbarH + 1 + (headerH - btnH) / 2,
+                90, btnH, SWP_NOZORDER);
+        }
+        if (m_hBtnFileOpen) {
+            hdwp = DeferWindowPos(hdwp, m_hBtnFileOpen, nullptr,
+                contentX + pad + labelWidth + 110, toolbarH + 1 + (headerH - btnH) / 2,
+                90, btnH, SWP_NOZORDER);
+        }
+        if (m_hBtnFileCompare) {
+            hdwp = DeferWindowPos(hdwp, m_hBtnFileCompare, nullptr,
+                contentX + pad + labelWidth + 210, toolbarH + 1 + (headerH - btnH) / 2,
+                90, btnH, SWP_NOZORDER);
+        }
     }
     else {
-        hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
-            contentX + pad, toolbarH + 1, contentW - pad * 2, headerH, SWP_NOZORDER);
+        if (m_hLabelHeader) {
+            hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
+                contentX + pad, toolbarH + 1, contentW - pad * 2, headerH, SWP_NOZORDER);
+        }
     }
 
-    // Списки и Diff
-    hdwp = DeferWindowPos(hdwp, m_hListFiles, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
-    hdwp = DeferWindowPos(hdwp, m_hListHistory, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
-    hdwp = DeferWindowPos(hdwp, m_hDiffPanel, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
+    if (m_hListFiles) {
+        hdwp = DeferWindowPos(hdwp, m_hListFiles, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
+    }
+    if (m_hListHistory) {
+        hdwp = DeferWindowPos(hdwp, m_hListHistory, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
+    }
+    if (m_hDiffPanel) {
+        hdwp = DeferWindowPos(hdwp, m_hDiffPanel, nullptr, contentX, listY, contentW, listH, SWP_NOZORDER);
+    }
 
-    // Статусбар
-    hdwp = DeferWindowPos(hdwp, m_hStatusBar, nullptr,
-        0, height - statusH, width, statusH, SWP_NOZORDER);
+    if (m_hStatusBar) {
+        hdwp = DeferWindowPos(hdwp, m_hStatusBar, nullptr,
+            0, height - statusH, width, statusH, SWP_NOZORDER);
+    }
 
     EndDeferWindowPos(hdwp);
 }
@@ -391,6 +437,7 @@ void MainWindow::ShowView(ContentView view) {
     ShowWindow(m_hDiffPanel, SW_HIDE);
     ShowWindow(m_hBtnFileHistory, SW_HIDE);
     ShowWindow(m_hBtnFileOpen, SW_HIDE);
+    ShowWindow(m_hBtnFileCompare, SW_HIDE);
 
     switch (view) {
     case ContentView::Empty:
@@ -399,6 +446,7 @@ void MainWindow::ShowView(ContentView view) {
         ShowWindow(m_hListFiles, SW_SHOW);
         ShowWindow(m_hBtnFileHistory, SW_SHOW);
         ShowWindow(m_hBtnFileOpen, SW_SHOW);
+        ShowWindow(m_hBtnFileCompare, SW_SHOW);
         break;
     case ContentView::History:
         ShowWindow(m_hListHistory, SW_SHOW);
@@ -425,6 +473,7 @@ void MainWindow::UpdateHeader(const std::wstring& text, bool showBack) {
 void MainWindow::UpdateFileActionButtons(bool enable) {
     EnableWindow(m_hBtnFileHistory, enable);
     EnableWindow(m_hBtnFileOpen, enable);
+    EnableWindow(m_hBtnFileCompare, enable);
 }
 
 void MainWindow::UpdateStatus(const std::wstring& text) {
@@ -442,6 +491,7 @@ void MainWindow::LoadTestData() {
 }
 
 void MainWindow::PopulateFolderList() {
+    if (!m_hSidebar) return;
     ListView_DeleteAllItems(m_hSidebar);
     for (size_t i = 0; i < m_folders.size(); ++i) {
         LVITEMW item = {};
@@ -485,6 +535,7 @@ void MainWindow::LoadFilesForFolder(int folderIndex) {
 }
 
 void MainWindow::PopulateFilesList() {
+    if (!m_hListFiles) return;
     ListView_DeleteAllItems(m_hListFiles);
     for (size_t i = 0; i < m_currentFiles.size(); ++i) {
         LVITEMW item = {};
@@ -509,19 +560,18 @@ void MainWindow::LoadVersionsForFile(const std::wstring&) {
 }
 
 void MainWindow::PopulateHistoryList() {
+    if (!m_hListHistory) return;
     ListView_DeleteAllItems(m_hListHistory);
     for (size_t i = 0; i < m_currentVersions.size(); ++i) {
         LVITEMW item = {};
         item.mask = LVIF_TEXT;
         item.iItem = (int)i;
-        wchar_t num[16];
-        swprintf_s(num, L"%d", m_currentVersions[i].number);
-        item.pszText = num;
+        std::wstring numStr = std::to_wstring(m_currentVersions[i].number);
+        item.pszText = (LPWSTR)numStr.c_str();
         ListView_InsertItem(m_hListHistory, &item);
         ListView_SetItemText(m_hListHistory, (int)i, 1, (LPWSTR)m_currentVersions[i].date.c_str());
         ListView_SetItemText(m_hListHistory, (int)i, 2, (LPWSTR)m_currentVersions[i].size.c_str());
         ListView_SetItemText(m_hListHistory, (int)i, 3, (LPWSTR)m_currentVersions[i].hash.c_str());
-        ListView_SetItemText(m_hListHistory, (int)i, 4, (LPWSTR)L"Восстановить · Сравнить");
     }
 }
 
@@ -554,7 +604,11 @@ void MainWindow::OnFileHistoryClicked() {
 
     LoadVersionsForFile(m_selectedFileName);
     PopulateHistoryList();
-    ShowView(ContentView::History);
+
+    if (m_currentView != ContentView::History) {
+        ShowView(ContentView::History);
+    }
+
     UpdateHeader(L"История: " + m_selectedFileName, true);
 
     wchar_t buf[128];
@@ -566,8 +620,28 @@ void MainWindow::OnFileOpenClicked() {
     if (m_selectedFileIndex < 0) return;
 
     MessageBoxW(m_hwnd,
-        (L"Открытие файла (заглушка):\n" + m_selectedFileName).c_str(),
-        ChronoFile::Strings::APP_NAME, MB_OK | MB_ICONINFORMATION);
+        (L"Открытие файла в программе по умолчанию:\n" + m_selectedFileName).c_str(),
+        L"ChronoFile", MB_OK | MB_ICONINFORMATION);
+}
+
+void MainWindow::OnFileCompareClicked() {
+    if (m_selectedFileIndex < 0) return;
+
+    LoadVersionsForFile(m_selectedFileName);
+
+    // Проверяем, что есть хотя бы 2 версии для сравнения
+    if (m_currentVersions.size() < 2) {
+        MessageBoxW(m_hwnd, L"Недостаточно версий для сравнения", L"ChronoFile", MB_OK | MB_ICONWARNING);
+        return;
+    }
+
+    ShowView(ContentView::Diff);
+
+    std::wstring title = L"Сравнение: " + m_selectedFileName + L" (v" +
+        std::to_wstring(m_currentVersions[0].number) + L" ↔ v" +
+        std::to_wstring(m_currentVersions[1].number) + L")";
+    UpdateHeader(title, true);
+    UpdateStatus(L"Режим сравнения версий");
 }
 
 void MainWindow::OnVersionSelected(int index) {
@@ -599,16 +673,14 @@ void MainWindow::GoBack() {
 void MainWindow::OnCommand(int id) {
     switch (id) {
     case ChronoFile::Const::ID_BTN_ADD_FOLDER:
-        MessageBoxW(m_hwnd, ChronoFile::Strings::STUB_ADD_FOLDER,
-            ChronoFile::Strings::APP_NAME, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hwnd, L"Добавление папки (заглушка)", L"ChronoFile", MB_OK | MB_ICONINFORMATION);
         break;
     case ChronoFile::Const::ID_BTN_SETTINGS:
-        MessageBoxW(m_hwnd, ChronoFile::Strings::STUB_SETTINGS,
-            ChronoFile::Strings::APP_NAME, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hwnd, L"Настройки (заглушка)", L"ChronoFile", MB_OK | MB_ICONINFORMATION);
         break;
     case ChronoFile::Const::ID_BTN_ABOUT:
-        MessageBoxW(m_hwnd, ChronoFile::Strings::ABOUT_TEXT,
-            ChronoFile::Strings::ABOUT_TITLE, MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(m_hwnd, L"ChronoFile v0.1\n\nСистема версионирования файлов.\nКурсовой проект.\n\n© 2026",
+            L"О программе", MB_OK | MB_ICONINFORMATION);
         break;
     case ChronoFile::Const::ID_BTN_BACK:
         GoBack();
@@ -618,6 +690,9 @@ void MainWindow::OnCommand(int id) {
         break;
     case ChronoFile::Const::ID_BTN_FILE_OPEN:
         OnFileOpenClicked();
+        break;
+    case ChronoFile::Const::ID_BTN_FILE_COMPARE:
+        OnFileCompareClicked();
         break;
     }
 }
