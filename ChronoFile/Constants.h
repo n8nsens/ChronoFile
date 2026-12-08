@@ -25,6 +25,8 @@ namespace ChronoFile {
         constexpr int ID_BTN_OPEN_FILE = 1302;
         constexpr int ID_BTN_RESTORE = 1303;
         constexpr int ID_BTN_COMPARE = 1304;
+        constexpr int ID_BTN_FILE_HISTORY = 1305;
+        constexpr int ID_BTN_FILE_OPEN = 1306;
 
         // Модальные диалоги (зарезервировано)
         constexpr int ID_DLG_SETTINGS = 1401;

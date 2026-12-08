@@ -42,10 +42,16 @@ public:
 private:
     HWND m_hwnd = nullptr;
 
-    // Кнопки (прямые дети главного окна)
+    // Кнопки тулбара
     HWND m_hBtnAddFolder = nullptr;
     HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
+
+    // Кнопки действий с файлом (справа от заголовка)
+    HWND m_hBtnFileHistory = nullptr;
+    HWND m_hBtnFileOpen = nullptr;
+
+    // Кнопка "Назад"
     HWND m_hBtnBack = nullptr;
 
     // Основные контролы
@@ -56,7 +62,7 @@ private:
     HWND m_hDiffPanel = nullptr;
     HWND m_hStatusBar = nullptr;
 
-    // Тонкие разделители (STATIC-линии 1px)
+    // Разделители
     HWND m_hSepUnderToolbar = nullptr;
     HWND m_hSepSidebar = nullptr;
     HWND m_hSepAboveStatus = nullptr;
@@ -65,11 +71,11 @@ private:
     HFONT m_hFontBold = nullptr;
     HFONT m_hFontTitle = nullptr;
 
-    // Кисти для окраски зон
-    HBRUSH m_hbrWindow = nullptr;    // фон окна / тулбар (белый)
-    HBRUSH m_hbrSidebar = nullptr;   // сайдбар (светло-серый)
-    HBRUSH m_hbrStatus = nullptr;    // статусбар (серый)
-    HBRUSH m_hbrSeparator = nullptr; // линии-разделители
+    // Кисти
+    HBRUSH m_hbrWindow = nullptr;
+    HBRUSH m_hbrSidebar = nullptr;
+    HBRUSH m_hbrStatus = nullptr;
+    HBRUSH m_hbrSeparator = nullptr;
 
     // Данные
     std::vector<FolderInfo>  m_folders;
@@ -79,6 +85,7 @@ private:
     // Состояние
     ContentView m_currentView = ContentView::Empty;
     int m_selectedFolderIndex = -1;
+    int m_selectedFileIndex = -1;  // индекс выбранного файла
     std::wstring m_selectedFileName;
 
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -87,6 +94,7 @@ private:
     void LayoutControls(int width, int height);
     void ShowView(ContentView view);
     void UpdateHeader(const std::wstring& text, bool showBack);
+    void UpdateFileActionButtons(bool enable);
 
     void LoadTestData();
     void PopulateFolderList();
@@ -97,6 +105,8 @@ private:
 
     void OnFolderSelected(int index);
     void OnFileSelected(int index);
+    void OnFileHistoryClicked();
+    void OnFileOpenClicked();
     void OnVersionSelected(int index);
     void GoBack();
     void OnCommand(int id);
