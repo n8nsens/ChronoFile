@@ -3,11 +3,26 @@
 #include <vector>
 #include <cstdint>
 
-// Структура для хранения информации о версии
+// Общие структуры данных (используются и UI, и Storage)
 struct VersionInfo {
-    int64_t id;
+    int64_t id = 0;
     std::string sha256;
-    int64_t created_at; // Unix timestamp
+    int64_t created_at = 0; // Unix timestamp
+};
+
+struct WatchFolder {
+    int64_t id = 0;
+    std::wstring path;
+    int64_t addedAt = 0;
+};
+
+// Информация о файле для списка в папке
+struct DbFileInfo {
+    int64_t id = 0;
+    std::wstring path;
+    int64_t lastModified = 0;
+    int versionCount = 0;
+    int64_t size = 0;
 };
 
 class Database {
@@ -15,31 +30,39 @@ public:
     Database(const std::wstring& dbPath);
     ~Database();
 
-    // Инициализация БД: создание таблиц, включение WAL и внешних ключей
     void Init();
 
-    // Получить ID файла по пути. Если файла нет в БД — создать и вернуть новый ID.
-    int64_t GetOrCreateFileId(const std::wstring& path);
+    // Файлы
+    int64_t GetOrCreateFileId(const std::wstring& path, int64_t folderId = -1);
+    int64_t GetFileId(const std::wstring& path);
+    void SetFileFolder(int64_t fileId, int64_t folderId);
 
-    // Сохранить версию. 
-    // ВАЖНО: Физический файл (.bin) уже должен лежать на диске до вызова этого метода!
+    // Версии и блобы
     void SaveVersion(int64_t fileId, const std::string& sha256, int64_t size, int64_t timestamp);
-
-    // Получить все версии для конкретного файла (для будущего UI)
     std::vector<VersionInfo> GetVersions(int64_t fileId);
 
     struct BlobInfo {
         std::string sha256;
-        std::string filePath;  // оригинальный путь файла
-        int64_t created_at;
+        std::string filePath;
+        int64_t created_at = 0;
+        int64_t size = 0;
     };
 
     BlobInfo GetVersionInfo(int64_t versionId);
-    int64_t GetFileId(const std::wstring& path);
+    int64_t GetBlobSize(const std::string& sha256);
+
+    // Папки наблюдения
+    void AddWatchFolder(const std::wstring& path);
+    void RemoveWatchFolder(int64_t folderId);
+    std::vector<WatchFolder> GetAllWatchFolders();
+    std::vector<DbFileInfo> GetFilesInFolder(int64_t folderId);
+
+    // Статистика
+    int GetFileCountInFolder(int64_t folderId);
+    int64_t GetLastChangeInFolder(int64_t folderId);
 
 private:
-    void* m_db; // Указатель на sqlite3 (скрываем C-структуру)
-
-    // Вспомогательный метод для выполнения SQL без возврата данных
+    void* m_db = nullptr;
     void ExecSQL(const char* sql);
+    void MigrateSchema();
 };

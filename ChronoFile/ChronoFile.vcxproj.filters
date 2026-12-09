@@ -63,6 +63,9 @@
     <ClCompile Include="MainWindow.cpp">
       <Filter>Исходные файлы\ui</Filter>
     </ClCompile>
+    <ClCompile Include="MyersDiff.cpp">
+      <Filter>Исходные файлы\core</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Utils.h">
@@ -100,6 +103,9 @@
     </ClInclude>
     <ClInclude Include="MainWindow.h">
       <Filter>Исходные файлы\ui</Filter>
+    </ClInclude>
+    <ClInclude Include="MyersDiff.h">
+      <Filter>Исходные файлы\core</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

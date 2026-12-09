@@ -1,14 +1,16 @@
 ﻿#include "Storage.h"
-#include "Database.h"
 #include "Utils.h"
 #include "Hasher.h"
 #include <string>
 
-Storage::Storage(const std::wstring& logPath, const std::wstring& dbPath)
-    : m_hLogFile(INVALID_HANDLE_VALUE) {
+Storage::Storage(const std::wstring& logPath, Database* db)
+    : m_db(db) {
     InitLogFile(logPath);
-    m_db = std::make_unique<Database>(dbPath);
-    m_db->Init();
+    CreateDirectoryW(L"storage", nullptr);
+    CreateDirectoryW(L"storage\\hot", nullptr);
+    CreateDirectoryW(L"storage\\warm", nullptr);
+    CreateDirectoryW(L"storage\\cold", nullptr);
+    CreateDirectoryW(L"storage\\temp", nullptr);
 }
 
 Storage::~Storage() {
@@ -75,32 +77,46 @@ int64_t Storage::GetFileSize(const std::wstring& filePath) {
         FILE_ATTRIBUTE_NORMAL,
         nullptr
     );
-
     if (hFile == INVALID_HANDLE_VALUE) return 0;
 
-    LARGE_INTEGER fileSize;
+    LARGE_INTEGER fileSize = {};
     GetFileSizeEx(hFile, &fileSize);
     CloseHandle(hFile);
-
     return fileSize.QuadPart;
 }
 
 int64_t Storage::GetUnixTimestamp() {
     FILETIME ft;
     GetSystemTimeAsFileTime(&ft);
-
-    // Конвертация FILETIME в Unix timestamp
-    // FILETIME = количество 100-наносекундных интервалов с 1 января 1601
-    // Unix timestamp = количество секунд с 1 января 1970
-    // Разница: 11644473600 секунд
     ULARGE_INTEGER li;
     li.LowPart = ft.dwLowDateTime;
     li.HighPart = ft.dwHighDateTime;
+    return (li.QuadPart / 10000000ULL) - 11644473600LL;
+}
 
-    return (li.QuadPart / 10000000) - 11644473600LL;
+int64_t Storage::FindFolderIdForPath(const std::wstring& absPath) {
+    auto folders = m_db->GetAllWatchFolders();
+    int64_t bestId = -1;
+    size_t bestLen = 0;
+    for (const auto& f : folders) {
+        if (absPath.size() >= f.path.size() &&
+            _wcsnicmp(absPath.c_str(), f.path.c_str(), f.path.size()) == 0 &&
+            (absPath.size() == f.path.size() || absPath[f.path.size()] == L'\\' || absPath[f.path.size()] == L'/')) {
+            if (f.path.size() > bestLen) {
+                bestLen = f.path.size();
+                bestId = f.id;
+            }
+        }
+    }
+    return bestId;
+}
+
+std::wstring Storage::GetBlobPath(const std::string& sha256) const {
+    return m_storageRoot + L"\\" + Utils::Utf8ToWString(sha256) + L".bin";
 }
 
 void Storage::ProcessPendingFiles() {
+    if (!m_db) return;
     auto now = std::chrono::steady_clock::now();
 
     for (auto it = m_pendingFiles.begin(); it != m_pendingFiles.end(); ) {
@@ -109,55 +125,44 @@ void Storage::ProcessPendingFiles() {
             std::wstring hash = Hasher::ComputeSHA256(absPath);
 
             if (!hash.empty()) {
-                // 1. Создаем папки хранения
-                CreateDirectoryW(L"storage", nullptr);
-                CreateDirectoryW(L"storage/hot", nullptr);
+                std::wstring destPath = GetBlobPath(Utils::WStringToUtf8(hash));
+                // если блоб уже есть — не копируем повторно
+                bool blobExists = (GetFileAttributesW(destPath.c_str()) != INVALID_FILE_ATTRIBUTES);
 
-                std::wstring destPath = L"storage/hot\\" + hash + L".bin";
-                std::wstring tempPath = destPath + L".tmp";
-
-                // 2. Копируем во временный файл
-                if (CopyFileW(absPath.c_str(), tempPath.c_str(), FALSE)) {
-                    // 3. Сбрасываем буферы на диск
-                    HANDLE hTemp = CreateFileW(
-                        tempPath.c_str(),
-                        GENERIC_READ,
-                        FILE_SHARE_READ,
-                        nullptr,
-                        OPEN_EXISTING,
-                        FILE_ATTRIBUTE_NORMAL,
-                        nullptr
-                    );
-
-                    if (hTemp != INVALID_HANDLE_VALUE) {
-                        FlushFileBuffers(hTemp);
-                        CloseHandle(hTemp);
-
-                        // 4. Атомарно переименовываем
-                        if (MoveFileExW(tempPath.c_str(), destPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-                            // 5. Получаем размер файла
-                            int64_t fileSize = GetFileSize(destPath);
-
-                            // 6. Получаем fileId из БД
-                            int64_t fileId = m_db->GetOrCreateFileId(absPath);
-
-                            // 7. Получаем Unix timestamp
-                            int64_t timestamp = GetUnixTimestamp();
-
-                            // 8. Сохраняем версию в БД (блоб уже на диске!)
-                            m_db->SaveVersion(fileId, Utils::WStringToUtf8(hash), fileSize, timestamp);
-
-                            wprintf(L"[STORAGE] %ls -> %ls\n", absPath.c_str(), destPath.c_str());
-                            LogEvent(L"SAVED", absPath);
+                if (!blobExists) {
+                    std::wstring tempPath = destPath + L".tmp";
+                    if (CopyFileW(absPath.c_str(), tempPath.c_str(), FALSE)) {
+                        HANDLE hTemp = CreateFileW(
+                            tempPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                            nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr
+                        );
+                        if (hTemp != INVALID_HANDLE_VALUE) {
+                            FlushFileBuffers(hTemp);
+                            CloseHandle(hTemp);
                         }
-                        else {
+                        if (!MoveFileExW(tempPath.c_str(), destPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+                            DeleteFileW(tempPath.c_str());
                             wprintf(L"[STORAGE] MoveFileEx failed: %lu\n", GetLastError());
+                            it = m_pendingFiles.erase(it);
+                            continue;
                         }
                     }
+                    else {
+                        wprintf(L"[STORAGE] CopyFile failed: %lu\n", GetLastError());
+                        it = m_pendingFiles.erase(it);
+                        continue;
+                    }
                 }
-                else {
-                    wprintf(L"[STORAGE] CopyFile failed: %lu\n", GetLastError());
-                }
+
+                int64_t fileSize = GetFileSize(destPath);
+                int64_t folderId = FindFolderIdForPath(absPath);
+                int64_t fileId = m_db->GetOrCreateFileId(absPath, folderId);
+                int64_t timestamp = GetUnixTimestamp();
+
+                m_db->SaveVersion(fileId, Utils::WStringToUtf8(hash), fileSize, timestamp);
+
+                wprintf(L"[STORAGE] %ls -> %ls\n", absPath.c_str(), destPath.c_str());
+                LogEvent(L"SAVED", absPath);
             }
             it = m_pendingFiles.erase(it);
         }
@@ -168,65 +173,79 @@ void Storage::ProcessPendingFiles() {
 }
 
 bool Storage::RestoreVersion(int64_t versionId) {
-    // 1. Получаем информацию о версии из БД
-    Database::BlobInfo info = m_db->GetVersionInfo(versionId);
+    if (!m_db) return false;
 
+    Database::BlobInfo info = m_db->GetVersionInfo(versionId);
     if (info.sha256.empty() || info.filePath.empty()) {
-        wprintf(L"[RESTORE] Версия %lld не найдена в БД\n", versionId);
+        wprintf(L"[RESTORE] Версия %lld не найдена\n", versionId);
         return false;
     }
 
-    // 2. Формируем путь к блобу
-    std::wstring blobPath = L"storage/hot/" + Utils::Utf8ToWString(info.sha256) + L".bin";
+    std::wstring blobPath = GetBlobPath(info.sha256);
     std::wstring destPath = Utils::Utf8ToWString(info.filePath);
 
-    // 3. Проверяем, существует ли блоб
     if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
         wprintf(L"[RESTORE] Блоб не найден: %ls\n", blobPath.c_str());
         return false;
     }
 
-    // 4. Создаём родительскую папку, если её нет
     size_t lastSlash = destPath.find_last_of(L"\\/");
     if (lastSlash != std::wstring::npos) {
-        CreateDirectoryW(destPath.substr(0, lastSlash).c_str(), nullptr);
+        // Создаём промежуточные каталоги по возможности
+        std::wstring dir = destPath.substr(0, lastSlash);
+        CreateDirectoryW(dir.c_str(), nullptr);
     }
 
-    // 5. Копируем блоб обратно в оригинальный путь
     if (CopyFileW(blobPath.c_str(), destPath.c_str(), FALSE)) {
         wprintf(L"[RESTORE] Восстановлено: %ls (версия %lld)\n", destPath.c_str(), versionId);
         LogEvent(L"RESTORED", destPath);
         return true;
     }
-    else {
-        DWORD err = GetLastError();
-        if (err == ERROR_SHARING_VIOLATION) {
-            wprintf(L"[RESTORE] Файл занят другой программой: %ls\n", destPath.c_str());
-        }
-        else {
-            wprintf(L"[RESTORE] Ошибка копирования (код %lu): %ls\n", err, destPath.c_str());
-        }
-        return false;
+
+    DWORD err = GetLastError();
+    if (err == ERROR_SHARING_VIOLATION)
+        wprintf(L"[RESTORE] Файл занят: %ls\n", destPath.c_str());
+    else
+        wprintf(L"[RESTORE] Ошибка %lu: %ls\n", err, destPath.c_str());
+    return false;
+}
+
+std::wstring Storage::MaterializeVersion(int64_t versionId) {
+    if (!m_db) return L"";
+
+    Database::BlobInfo info = m_db->GetVersionInfo(versionId);
+    if (info.sha256.empty()) return L"";
+
+    std::wstring blobPath = GetBlobPath(info.sha256);
+    if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) return L"";
+
+    std::wstring origName = Utils::GetFileName(Utils::Utf8ToWString(info.filePath));
+    std::wstring tempPath = L"storage\\temp\\v" + std::to_wstring(versionId) + L"_" + origName;
+
+    if (CopyFileW(blobPath.c_str(), tempPath.c_str(), FALSE)) {
+        // Read-only, чтобы пользователь случайно не сохранил изменения в temp
+        SetFileAttributesW(tempPath.c_str(), FILE_ATTRIBUTE_READONLY);
+        return tempPath;
     }
+    return L"";
 }
 
 void Storage::PrintHistory(const std::wstring& filePath) {
+    if (!m_db) return;
     int64_t fileId = m_db->GetFileId(filePath);
     if (fileId == -1) {
-        wprintf(L"Файл не найден в базе данных: %ls\n", filePath.c_str());
+        wprintf(L"Файл не найден: %ls\n", filePath.c_str());
         return;
     }
 
-    std::vector<VersionInfo> versions = m_db->GetVersions(fileId);
+    auto versions = m_db->GetVersions(fileId);
     if (versions.empty()) {
-        wprintf(L"История версий пуста для: %ls\n", filePath.c_str());
+        wprintf(L"История пуста: %ls\n", filePath.c_str());
         return;
     }
 
-    wprintf(L"\nИстория версий для: %ls\n", filePath.c_str());
+    wprintf(L"\nИстория: %ls\n", filePath.c_str());
     wprintf(L"---------------------------------------------------\n");
-    wprintf(L"ID\tДата и время\t\tХэш\n");
-
     for (const auto& v : versions) {
         std::wstring timeStr = Utils::UnixToTimestamp(v.created_at);
         wprintf(L"%lld\t%ls\t%hs\n", v.id, timeStr.c_str(), v.sha256.c_str());

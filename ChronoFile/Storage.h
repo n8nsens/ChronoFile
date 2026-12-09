@@ -2,14 +2,13 @@
 #include <string>
 #include <map>
 #include <chrono>
-#include <memory>
 #include <windows.h>
-
-class Database;
+#include "Database.h"
 
 class Storage {
 public:
-    Storage(const std::wstring& logPath, const std::wstring& dbPath);
+    // db должен жить дольше Storage
+    Storage(const std::wstring& logPath, Database* db);
     ~Storage();
 
     void AddPendingFile(const std::wstring& absPath);
@@ -17,21 +16,28 @@ public:
     void ProcessPendingFiles();
     void LogEvent(const wchar_t* action, const std::wstring& filename);
 
-    // Восстанавливает версию по её ID из БД
     bool RestoreVersion(int64_t versionId);
     void PrintHistory(const std::wstring& filePath);
 
+    // Путь к блобу по хэшу
+    std::wstring GetBlobPath(const std::string& sha256) const;
+
+    // Прочитать содержимое версии во временный файл (для diff/open)
+    // Возвращает путь к temp-файлу или пустую строку при ошибке
+    std::wstring MaterializeVersion(int64_t versionId);
+
 private:
-    HANDLE m_hLogFile;
+    HANDLE m_hLogFile = INVALID_HANDLE_VALUE;
     std::map<std::wstring, std::chrono::steady_clock::time_point> m_pendingFiles;
     const std::chrono::seconds m_debounceDuration{ 5 };
-    std::unique_ptr<Database> m_db;
+    Database* m_db = nullptr;
+    std::wstring m_storageRoot = L"storage\\hot";
 
     bool InitLogFile(const std::wstring& logPath);
     void CloseLogFile();
     void WriteToLog(const std::wstring& msg);
 
-    // Вспомогательные функции
     int64_t GetFileSize(const std::wstring& filePath);
     int64_t GetUnixTimestamp();
+    int64_t FindFolderIdForPath(const std::wstring& absPath);
 };

@@ -20,7 +20,7 @@ namespace ChronoFile {
         constexpr int ID_BTN_BACK = 1204;
         constexpr int ID_LABEL_HEADER = 1205;
 
-        // Кнопки действий в таблицах (через NM_CLICK / custom)
+        // Кнопки действий
         constexpr int ID_BTN_HISTORY_FILE = 1301;
         constexpr int ID_BTN_OPEN_FILE = 1302;
         constexpr int ID_BTN_RESTORE = 1303;
@@ -29,7 +29,7 @@ namespace ChronoFile {
         constexpr int ID_BTN_FILE_OPEN = 1306;
         constexpr int ID_BTN_FILE_COMPARE = 1307;
 
-        // Модальные диалоги (зарезервировано)
+        // Модальные диалоги
         constexpr int ID_DLG_SETTINGS = 1401;
         constexpr int ID_DLG_ABOUT = 1402;
 

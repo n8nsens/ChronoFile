@@ -27,7 +27,7 @@ namespace Hasher {
         );
 
         if (hFile == INVALID_HANDLE_VALUE) {
-            return L""; 
+            return L"";
         }
 
         HCRYPTPROV hProv = 0;

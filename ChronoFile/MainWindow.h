@@ -3,21 +3,30 @@
 #include <commctrl.h>
 #include <string>
 #include <vector>
+#include "Database.h"
 
-struct FolderInfo {
+class Storage;
+
+// UI-структуры (отдельные от Db*)
+struct UiFolderInfo {
+    int64_t id = 0;
     std::wstring path;
-    int fileCount;
+    int fileCount = 0;
     std::wstring lastChange;
 };
 
-struct FileInfo {
+struct UiFileInfo {
+    int64_t id = 0;
     std::wstring name;
+    std::wstring fullPath;
     std::wstring date;
     std::wstring size;
+    int versionCount = 0;
 };
 
-struct VersionInfo {
-    int number;
+struct UiVersionInfo {
+    int64_t id = 0;       // DB version id
+    int number = 0;       // порядковый номер для UI
     std::wstring date;
     std::wstring size;
     std::wstring hash;
@@ -32,7 +41,7 @@ enum class ContentView {
 
 class MainWindow {
 public:
-    MainWindow();
+    MainWindow(Database* db, Storage* storage);
     ~MainWindow();
 
     HWND Create(HINSTANCE hInstance);
@@ -49,12 +58,13 @@ private:
     HWND m_hBtnFileHistory = nullptr;
     HWND m_hBtnFileOpen = nullptr;
     HWND m_hBtnFileCompare = nullptr;
+    HWND m_hBtnRestore = nullptr;
 
     HWND m_hSidebar = nullptr;
     HWND m_hLabelHeader = nullptr;
     HWND m_hListFiles = nullptr;
     HWND m_hListHistory = nullptr;
-    HWND m_hDiffPanel = nullptr;
+    HWND m_hDiffPanel = nullptr;   // для текста используем EDIT multiline
     HWND m_hStatusBar = nullptr;
 
     HWND m_hSepUnderToolbar = nullptr;
@@ -64,20 +74,26 @@ private:
     HFONT m_hFont = nullptr;
     HFONT m_hFontBold = nullptr;
     HFONT m_hFontTitle = nullptr;
+    HFONT m_hFontMono = nullptr;
 
     HBRUSH m_hbrWindow = nullptr;
     HBRUSH m_hbrSidebar = nullptr;
     HBRUSH m_hbrStatus = nullptr;
     HBRUSH m_hbrSeparator = nullptr;
 
-    std::vector<FolderInfo>  m_folders;
-    std::vector<FileInfo>    m_currentFiles;
-    std::vector<VersionInfo> m_currentVersions;
+    Database* m_db = nullptr;
+    Storage* m_storage = nullptr;
+
+    std::vector<UiFolderInfo>  m_folders;
+    std::vector<UiFileInfo>    m_currentFiles;
+    std::vector<UiVersionInfo> m_currentVersions;
 
     ContentView m_currentView = ContentView::Empty;
     int m_selectedFolderIndex = -1;
     int m_selectedFileIndex = -1;
+    int m_selectedVersionIndex = -1;
     std::wstring m_selectedFileName;
+    std::wstring m_selectedFilePath;
 
     static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -86,12 +102,13 @@ private:
     void ShowView(ContentView view);
     void UpdateHeader(const std::wstring& text, bool showBack);
     void UpdateFileActionButtons(bool enable);
+    void UpdateStatus(const std::wstring& text);
 
-    void LoadTestData();
+    void ReloadFoldersFromDb();
     void PopulateFolderList();
     void LoadFilesForFolder(int folderIndex);
     void PopulateFilesList();
-    void LoadVersionsForFile(const std::wstring& fileName);
+    void LoadVersionsForFile(int64_t fileId);
     void PopulateHistoryList();
 
     void OnFolderSelected(int index);
@@ -100,9 +117,13 @@ private:
     void OnFileOpenClicked();
     void OnFileCompareClicked();
     void OnVersionSelected(int index);
+    void OnRestoreClicked();
+    void OnAddFolder();
     void GoBack();
     void OnCommand(int id);
-    void UpdateStatus(const std::wstring& text);
+
+    void ShowTextDiff(int64_t versionIdA, int64_t versionIdB);
+    std::vector<std::wstring> ReadTextFileLines(const std::wstring& path);
 
     LRESULT OnCtlColorStatic(WPARAM wParam, LPARAM lParam);
 };
