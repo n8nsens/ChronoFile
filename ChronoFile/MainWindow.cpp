@@ -16,6 +16,7 @@ MainWindow::MainWindow(Database* db, Storage* storage)
 }
 
 MainWindow::~MainWindow() {
+    StopAllMonitors();
     if (m_hFont) DeleteObject(m_hFont);
     if (m_hFontBold) DeleteObject(m_hFontBold);
     if (m_hFontTitle) DeleteObject(m_hFontTitle);
@@ -254,6 +255,10 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     ReloadFoldersFromDb();
     PopulateFolderList();
+    // Стартуем мониторы для уже известных папок (без перезапуска)
+    for (const auto& f : m_folders) {
+        StartMonitorForFolder(f.path);
+    }
     ShowView(ContentView::Empty);
 }
 
@@ -393,7 +398,9 @@ void MainWindow::UpdateFileActionButtons(bool enable) {
 }
 
 void MainWindow::UpdateStatus(const std::wstring& text) {
-    if (m_hStatusBar) SetWindowTextW(m_hStatusBar, text.c_str());
+    (void)text;
+    // Статусбар намеренно не показываем служебные счётчики
+    if (m_hStatusBar) SetWindowTextW(m_hStatusBar, L"");
 }
 
 void MainWindow::ReloadFoldersFromDb() {
@@ -614,14 +621,43 @@ void MainWindow::OnAddFolder() {
     std::wstring path = Utils::BrowseForFolder(m_hwnd, L"Выберите папку для отслеживания");
     if (path.empty() || !m_db) return;
 
+    // уже есть?
+    for (const auto& f : m_folders) {
+        if (_wcsicmp(f.path.c_str(), path.c_str()) == 0) {
+            MessageBoxW(m_hwnd, L"Эта папка уже отслеживается.", L"ChronoFile", MB_OK | MB_ICONINFORMATION);
+            return;
+        }
+    }
+
     m_db->AddWatchFolder(path);
+    StartMonitorForFolder(path);
     ReloadFoldersFromDb();
     PopulateFolderList();
-    UpdateStatus(L"Папка добавлена: " + path);
 
     MessageBoxW(m_hwnd,
-        (L"Папка добавлена:\n" + path + L"\n\nПерезапустите приложение, чтобы начать мониторинг.").c_str(),
+        (L"Папка добавлена и мониторинг запущен:\n" + path).c_str(),
         L"ChronoFile", MB_OK | MB_ICONINFORMATION);
+}
+
+void MainWindow::StartMonitorForFolder(const std::wstring& path) {
+    if (!m_storage) return;
+    auto mon = std::make_unique<Monitor>(path, m_storage);
+    Monitor* raw = mon.get();
+    m_monitorThreads.emplace_back([raw]() {
+        raw->Start();
+        });
+    m_monitors.push_back(std::move(mon));
+}
+
+void MainWindow::StopAllMonitors() {
+    for (auto& m : m_monitors) {
+        if (m) m->Stop();
+    }
+    for (auto& t : m_monitorThreads) {
+        if (t.joinable()) t.join();
+    }
+    m_monitorThreads.clear();
+    m_monitors.clear();
 }
 
 void MainWindow::GoBack() {
@@ -735,7 +771,15 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
     std::wstring pathB = m_storage->MaterializeVersion(versionIdB);
 
     if (pathA.empty() || pathB.empty()) {
-        SetWindowTextW(m_hDiffPanel, L"Не удалось загрузить версии из хранилища.");
+        std::wstring msg = L"Не удалось загрузить версии из хранилища.\r\n\r\n"
+            L"Проверьте:\r\n"
+            L"1) Файл успел сохраниться (debounce ~5 сек после изменения)\r\n"
+            L"2) Рядом с .exe есть папка storage\\hot с .bin файлами\r\n"
+            L"3) В консоли есть строки [STORAGE] ... и [MATERIALIZE] ...\r\n\r\n";
+        if (m_storage) {
+            msg += L"Корень хранилища: " + m_storage->GetStorageRoot();
+        }
+        SetWindowTextW(m_hDiffPanel, msg.c_str());
         return;
     }
 

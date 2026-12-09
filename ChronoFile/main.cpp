@@ -5,13 +5,10 @@
 #include <stdio.h>
 #include <string>
 #include <vector>
-#include <memory>
-#include <thread>
 
 #include "MainWindow.h"
 #include "Database.h"
 #include "Storage.h"
-#include "Monitor.h"
 #include "MyersDiff.h"
 
 #pragma comment(lib, "comctl32.lib")
@@ -108,11 +105,20 @@ void RunMyersTests() {
     wprintf(L"\nResults: %d passed, %d failed\n\n", passed, failed);
 }
 
+static std::wstring GetExeDir() {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return L".";
+    std::wstring full(path);
+    size_t pos = full.find_last_of(L"\\/");
+    return (pos == std::wstring::npos) ? L"." : full.substr(0, pos);
+}
+
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
     (void)hPrevInstance;
     (void)nCmdShow;
+    (void)pCmdLine;
 
-    // Консоль для отладки (можно убрать в релизе)
     AllocConsole();
     FILE* fDummy;
     freopen_s(&fDummy, "CONOUT$", "w", stdout);
@@ -126,53 +132,32 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
     InitCommonControlsEx(&icex);
 
     try {
-        // Одна общая БД
-        Database db(L"metadata.db");
+        std::wstring base = GetExeDir();
+        std::wstring dbPath = base + L"\\metadata.db";
+        std::wstring logPath = base + L"\\logs\\chrono.log";
+
+        Database db(dbPath);
         db.Init();
 
-        Storage storage(L"logs\\chrono.log", &db);
+        Storage storage(logPath, &db);
 
-        // Папки из БД
-        auto folders = db.GetAllWatchFolders();
-
-        // Если пусто — пробуем аргумент командной строки
+        // Аргумент командной строки — добавить папку
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-        if (folders.empty() && argc > 1) {
+        if (argc > 1) {
             db.AddWatchFolder(argv[1]);
-            folders = db.GetAllWatchFolders();
         }
         if (argv) LocalFree(argv);
 
-        // Мониторы
-        std::vector<std::unique_ptr<Monitor>> monitors;
-        std::vector<std::thread> monitorThreads;
-
-        for (auto& folder : folders) {
-            monitors.push_back(std::make_unique<Monitor>(folder.path, &storage));
-        }
-
-        for (auto& monitor : monitors) {
-            monitorThreads.emplace_back([&monitor]() {
-                monitor->Start();
-                });
-        }
-
-        // GUI
         MainWindow mainWindow(&db, &storage);
         if (!mainWindow.Create(hInstance)) {
             MessageBoxW(nullptr, L"Ошибка создания главного окна", L"ChronoFile", MB_OK | MB_ICONERROR);
             return 1;
         }
 
+        // Мониторы стартуют внутри MainWindow после Create (Reload + Start)
         mainWindow.Show();
         mainWindow.RunMessageLoop();
-
-        // Остановка мониторов
-        for (auto& monitor : monitors)
-            monitor->Stop();
-        for (auto& t : monitorThreads)
-            if (t.joinable()) t.join();
 
     }
     catch (const std::exception& ex) {

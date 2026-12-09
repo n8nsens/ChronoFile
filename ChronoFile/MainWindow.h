@@ -3,7 +3,10 @@
 #include <commctrl.h>
 #include <string>
 #include <vector>
+#include <memory>
+#include <thread>
 #include "Database.h"
+#include "Monitor.h"
 
 class Storage;
 
@@ -84,6 +87,9 @@ private:
     Database* m_db = nullptr;
     Storage* m_storage = nullptr;
 
+    std::vector<std::unique_ptr<Monitor>> m_monitors;
+    std::vector<std::thread> m_monitorThreads;
+
     std::vector<UiFolderInfo>  m_folders;
     std::vector<UiFileInfo>    m_currentFiles;
     std::vector<UiVersionInfo> m_currentVersions;
@@ -119,6 +125,8 @@ private:
     void OnVersionSelected(int index);
     void OnRestoreClicked();
     void OnAddFolder();
+    void StartMonitorForFolder(const std::wstring& path);
+    void StopAllMonitors();
     void GoBack();
     void OnCommand(int id);
 

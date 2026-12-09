@@ -3,14 +3,35 @@
 #include "Hasher.h"
 #include <string>
 
+std::wstring Storage::GetExecutableDir() {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) return L".";
+    std::wstring full(path);
+    size_t pos = full.find_last_of(L"\\/");
+    if (pos == std::wstring::npos) return L".";
+    return full.substr(0, pos);
+}
+
 Storage::Storage(const std::wstring& logPath, Database* db)
     : m_db(db) {
-    InitLogFile(logPath);
-    CreateDirectoryW(L"storage", nullptr);
-    CreateDirectoryW(L"storage\\hot", nullptr);
-    CreateDirectoryW(L"storage\\warm", nullptr);
-    CreateDirectoryW(L"storage\\cold", nullptr);
-    CreateDirectoryW(L"storage\\temp", nullptr);
+    m_baseDir = GetExecutableDir();
+    m_storageRoot = m_baseDir + L"\\storage\\hot";
+    m_tempRoot = m_baseDir + L"\\storage\\temp";
+
+    CreateDirectoryW((m_baseDir + L"\\storage").c_str(), nullptr);
+    CreateDirectoryW((m_baseDir + L"\\storage\\hot").c_str(), nullptr);
+    CreateDirectoryW((m_baseDir + L"\\storage\\warm").c_str(), nullptr);
+    CreateDirectoryW((m_baseDir + L"\\storage\\cold").c_str(), nullptr);
+    CreateDirectoryW(m_tempRoot.c_str(), nullptr);
+    CreateDirectoryW((m_baseDir + L"\\logs").c_str(), nullptr);
+
+    // logPath может быть относительным — делаем абсолютным
+    std::wstring absLog = logPath;
+    if (logPath.size() < 2 || logPath[1] != L':') {
+        absLog = m_baseDir + L"\\" + logPath;
+    }
+    InitLogFile(absLog);
 }
 
 Storage::~Storage() {
@@ -18,7 +39,12 @@ Storage::~Storage() {
 }
 
 bool Storage::InitLogFile(const std::wstring& logPath) {
-    CreateDirectoryW(L"logs", nullptr);
+    // убедимся что родитель есть
+    size_t slash = logPath.find_last_of(L"\\/");
+    if (slash != std::wstring::npos) {
+        CreateDirectoryW(logPath.substr(0, slash).c_str(), nullptr);
+    }
+
     bool fileExists = GetFileAttributesW(logPath.c_str()) != INVALID_FILE_ATTRIBUTES;
 
     m_hLogFile = CreateFileW(
@@ -125,8 +151,8 @@ void Storage::ProcessPendingFiles() {
             std::wstring hash = Hasher::ComputeSHA256(absPath);
 
             if (!hash.empty()) {
-                std::wstring destPath = GetBlobPath(Utils::WStringToUtf8(hash));
-                // если блоб уже есть — не копируем повторно
+                std::string hashUtf8 = Utils::WStringToUtf8(hash);
+                std::wstring destPath = GetBlobPath(hashUtf8);
                 bool blobExists = (GetFileAttributesW(destPath.c_str()) != INVALID_FILE_ATTRIBUTES);
 
                 if (!blobExists) {
@@ -142,13 +168,13 @@ void Storage::ProcessPendingFiles() {
                         }
                         if (!MoveFileExW(tempPath.c_str(), destPath.c_str(), MOVEFILE_REPLACE_EXISTING)) {
                             DeleteFileW(tempPath.c_str());
-                            wprintf(L"[STORAGE] MoveFileEx failed: %lu\n", GetLastError());
+                            wprintf(L"[STORAGE] MoveFileEx failed: %lu for %ls\n", GetLastError(), destPath.c_str());
                             it = m_pendingFiles.erase(it);
                             continue;
                         }
                     }
                     else {
-                        wprintf(L"[STORAGE] CopyFile failed: %lu\n", GetLastError());
+                        wprintf(L"[STORAGE] CopyFile failed: %lu for %ls\n", GetLastError(), absPath.c_str());
                         it = m_pendingFiles.erase(it);
                         continue;
                     }
@@ -159,7 +185,7 @@ void Storage::ProcessPendingFiles() {
                 int64_t fileId = m_db->GetOrCreateFileId(absPath, folderId);
                 int64_t timestamp = GetUnixTimestamp();
 
-                m_db->SaveVersion(fileId, Utils::WStringToUtf8(hash), fileSize, timestamp);
+                m_db->SaveVersion(fileId, hashUtf8, fileSize, timestamp);
 
                 wprintf(L"[STORAGE] %ls -> %ls\n", absPath.c_str(), destPath.c_str());
                 LogEvent(L"SAVED", absPath);
@@ -191,10 +217,11 @@ bool Storage::RestoreVersion(int64_t versionId) {
 
     size_t lastSlash = destPath.find_last_of(L"\\/");
     if (lastSlash != std::wstring::npos) {
-        // Создаём промежуточные каталоги по возможности
-        std::wstring dir = destPath.substr(0, lastSlash);
-        CreateDirectoryW(dir.c_str(), nullptr);
+        CreateDirectoryW(destPath.substr(0, lastSlash).c_str(), nullptr);
     }
+
+    // снимаем read-only у цели, если есть
+    SetFileAttributesW(destPath.c_str(), FILE_ATTRIBUTE_NORMAL);
 
     if (CopyFileW(blobPath.c_str(), destPath.c_str(), FALSE)) {
         wprintf(L"[RESTORE] Восстановлено: %ls (версия %lld)\n", destPath.c_str(), versionId);
@@ -211,22 +238,50 @@ bool Storage::RestoreVersion(int64_t versionId) {
 }
 
 std::wstring Storage::MaterializeVersion(int64_t versionId) {
-    if (!m_db) return L"";
+    if (!m_db) {
+        wprintf(L"[MATERIALIZE] m_db is null\n");
+        return L"";
+    }
 
     Database::BlobInfo info = m_db->GetVersionInfo(versionId);
-    if (info.sha256.empty()) return L"";
+    if (info.sha256.empty()) {
+        wprintf(L"[MATERIALIZE] version %lld not in DB\n", versionId);
+        return L"";
+    }
 
     std::wstring blobPath = GetBlobPath(info.sha256);
-    if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) return L"";
+    wprintf(L"[MATERIALIZE] version=%lld sha=%hs path=%ls\n",
+        versionId, info.sha256.c_str(), blobPath.c_str());
+
+    if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        // fallback: относительный путь (на случай старых блобов в cwd)
+        std::wstring alt = L"storage\\hot\\" + Utils::Utf8ToWString(info.sha256) + L".bin";
+        wprintf(L"[MATERIALIZE] not found, try alt: %ls\n", alt.c_str());
+        if (GetFileAttributesW(alt.c_str()) != INVALID_FILE_ATTRIBUTES) {
+            blobPath = alt;
+        }
+        else {
+            wprintf(L"[MATERIALIZE] blob missing\n");
+            return L"";
+        }
+    }
+
+    CreateDirectoryW(m_tempRoot.c_str(), nullptr);
 
     std::wstring origName = Utils::GetFileName(Utils::Utf8ToWString(info.filePath));
-    std::wstring tempPath = L"storage\\temp\\v" + std::to_wstring(versionId) + L"_" + origName;
+    if (origName.empty()) origName = L"file.bin";
+    std::wstring tempPath = m_tempRoot + L"\\v" + std::to_wstring(versionId) + L"_" + origName;
+
+    // если temp уже есть — снимаем атрибуты и перезаписываем
+    SetFileAttributesW(tempPath.c_str(), FILE_ATTRIBUTE_NORMAL);
+    DeleteFileW(tempPath.c_str());
 
     if (CopyFileW(blobPath.c_str(), tempPath.c_str(), FALSE)) {
-        // Read-only, чтобы пользователь случайно не сохранил изменения в temp
         SetFileAttributesW(tempPath.c_str(), FILE_ATTRIBUTE_READONLY);
         return tempPath;
     }
+
+    wprintf(L"[MATERIALIZE] CopyFile failed: %lu\n", GetLastError());
     return L"";
 }
 
@@ -245,10 +300,8 @@ void Storage::PrintHistory(const std::wstring& filePath) {
     }
 
     wprintf(L"\nИстория: %ls\n", filePath.c_str());
-    wprintf(L"---------------------------------------------------\n");
     for (const auto& v : versions) {
         std::wstring timeStr = Utils::UnixToTimestamp(v.created_at);
         wprintf(L"%lld\t%ls\t%hs\n", v.id, timeStr.c_str(), v.sha256.c_str());
     }
-    wprintf(L"---------------------------------------------------\n\n");
 }

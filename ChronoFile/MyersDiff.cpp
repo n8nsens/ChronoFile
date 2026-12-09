@@ -1,133 +1,64 @@
 #include "MyersDiff.h"
 #include <algorithm>
+#include <vector>
 
 namespace ChronoFile {
 
-    static std::vector<DiffHunk> Backtrack(
-        const std::vector<std::vector<int>>& trace,
-        const std::vector<std::wstring>& oldLines,
-        const std::vector<std::wstring>& newLines)
-    {
-        int N = (int)oldLines.size();
-        int M = (int)newLines.size();
-        int D = (int)trace.size() - 1;
+    namespace {
 
-        std::vector<std::pair<int, int>> path;
-        int x = N, y = M;
+        // Классический Myers O(ND) с корректным backtrack.
+        // V индексируется как V[k + offset], offset = MAX.
 
-        for (int d = D; d > 0; d--) {
-            const auto& prevV = trace[d - 1];
-            int k = x - y;
-            int prevK;
-
-            if (k == -d || (k != d && prevV[prevV.size() / 2 + k - 1] < prevV[prevV.size() / 2 + k + 1])) {
-                prevK = k + 1;
-            }
-            else {
-                prevK = k - 1;
-            }
-
-            int prevX = prevV[prevV.size() / 2 + prevK];
-            int prevY = prevX - prevK;
-
-            while (x > prevX && y > prevY) {
-                path.push_back({ x - 1, y - 1 });
-                x--;
-                y--;
-            }
-
-            if (d > 0) {
-                if (prevK == k + 1) {
-                    path.push_back({ x, y - 1 });
-                    y--;
-                }
-                else {
-                    path.push_back({ x - 1, y });
-                    x--;
-                }
-            }
-        }
-
-        while (x > 0 && y > 0) {
-            path.push_back({ x - 1, y - 1 });
-            x--;
-            y--;
-        }
-        // Оставшиеся удаления / вставки в начале файлов
-        while (x > 0) {
-            path.push_back({ x - 1, y });
-            x--;
-        }
-        while (y > 0) {
-            path.push_back({ x, y - 1 });
-            y--;
-        }
-
-        std::reverse(path.begin(), path.end());
-
-        std::vector<DiffHunk> hunks;
-        int i = 0;
-        int oldIdx = 0, newIdx = 0;
-
-        while (i < (int)path.size()) {
+        struct Edit {
             DiffType type;
-            int startOld = oldIdx;
-            int startNew = newIdx;
-            int countOld = 0;
-            int countNew = 0;
+            int oldIdx; // для EQUAL/DELETE
+            int newIdx; // для EQUAL/INSERT
+        };
 
-            if (i + 1 < (int)path.size()) {
-                int dx = path[i + 1].first - path[i].first;
-                int dy = path[i + 1].second - path[i].second;
-                if (dx == 1 && dy == 1) type = DiffType::DT_EQUAL;
-                else if (dx == 0 && dy == 1) type = DiffType::DT_INSERT;
-                else type = DiffType::DT_DELETE;
+        std::vector<DiffHunk> Coalesce(const std::vector<Edit>& edits) {
+            std::vector<DiffHunk> hunks;
+            size_t i = 0;
+            while (i < edits.size()) {
+                DiffType t = edits[i].type;
+                DiffHunk h{};
+                h.type = t;
+                h.oldStart = (t == DiffType::DT_INSERT) ? -1 : edits[i].oldIdx;
+                h.newStart = (t == DiffType::DT_DELETE) ? -1 : edits[i].newIdx;
+                h.oldCount = 0;
+                h.newCount = 0;
+
+                while (i < edits.size() && edits[i].type == t) {
+                    if (t == DiffType::DT_EQUAL) {
+                        if (h.oldCount == 0) {
+                            h.oldStart = edits[i].oldIdx;
+                            h.newStart = edits[i].newIdx;
+                        }
+                        h.oldCount++;
+                        h.newCount++;
+                    }
+                    else if (t == DiffType::DT_DELETE) {
+                        if (h.oldCount == 0) h.oldStart = edits[i].oldIdx;
+                        h.oldCount++;
+                    }
+                    else {
+                        if (h.newCount == 0) h.newStart = edits[i].newIdx;
+                        h.newCount++;
+                    }
+                    ++i;
+                }
+                hunks.push_back(h);
             }
-            else {
-                type = DiffType::DT_EQUAL;
-            }
-
-            while (i < (int)path.size()) {
-                if (type == DiffType::DT_EQUAL) {
-                    countOld++;
-                    countNew++;
-                    oldIdx++;
-                    newIdx++;
-                }
-                else if (type == DiffType::DT_INSERT) {
-                    countNew++;
-                    newIdx++;
-                }
-                else {
-                    countOld++;
-                    oldIdx++;
-                }
-
-                if (i + 1 < (int)path.size()) {
-                    int dx = path[i + 1].first - path[i].first;
-                    int dy = path[i + 1].second - path[i].second;
-                    DiffType nextType;
-                    if (dx == 1 && dy == 1) nextType = DiffType::DT_EQUAL;
-                    else if (dx == 0 && dy == 1) nextType = DiffType::DT_INSERT;
-                    else nextType = DiffType::DT_DELETE;
-
-                    if (nextType != type) break;
-                }
-                i++;
-            }
-
-            hunks.push_back({ type, startOld, countOld, startNew, countNew });
+            return hunks;
         }
 
-        return hunks;
-    }
+    } // namespace
 
     MyersDiff::Result MyersDiff::Compute(
         const std::vector<std::wstring>& oldLines,
         const std::vector<std::wstring>& newLines)
     {
-        int N = (int)oldLines.size();
-        int M = (int)newLines.size();
+        const int N = (int)oldLines.size();
+        const int M = (int)newLines.size();
 
         if (N > MAX_LINES || M > MAX_LINES) {
             return { Result::Status::TOO_LARGE, {}, L"Файл слишком большой для сравнения (лимит 5000 строк)" };
@@ -137,47 +68,108 @@ namespace ChronoFile {
             return { Result::Status::OK, {}, {} };
         }
         if (N == 0) {
-            return { Result::Status::OK, {{DiffType::DT_INSERT, -1, 0, 0, M}}, {} };
+            return { Result::Status::OK, {{ DiffType::DT_INSERT, -1, 0, 0, M }}, {} };
         }
         if (M == 0) {
-            return { Result::Status::OK, {{DiffType::DT_DELETE, 0, N, -1, 0}}, {} };
+            return { Result::Status::OK, {{ DiffType::DT_DELETE, 0, N, -1, 0 }}, {} };
         }
 
-        int MAX = N + M;
-        std::vector<int> V(2 * MAX + 1, 0);
+        const int MAX = N + M;
+        const int offset = MAX;
+        // trace[d] = снимок V после завершения глубины d
         std::vector<std::vector<int>> trace;
+        std::vector<int> V(2 * MAX + 1, 0);
 
-        V[MAX + 1] = 0;
+        // k = x - y; при d=0 начинаем с (0,0)
+        V[offset + 1] = 0;
 
-        for (int d = 0; d <= MAX; d++) {
-            trace.push_back(V);
-
+        int finalD = -1;
+        for (int d = 0; d <= MAX; ++d) {
             for (int k = -d; k <= d; k += 2) {
                 int x;
-                if (k == -d || (k != d && V[MAX + k - 1] < V[MAX + k + 1])) {
-                    x = V[MAX + k + 1];
+                if (k == -d || (k != d && V[offset + k - 1] < V[offset + k + 1])) {
+                    // вниз: insert
+                    x = V[offset + k + 1];
                 }
                 else {
-                    x = V[MAX + k - 1] + 1;
+                    // вправо: delete
+                    x = V[offset + k - 1] + 1;
                 }
-
                 int y = x - k;
 
                 while (x < N && y < M && oldLines[x] == newLines[y]) {
-                    x++;
-                    y++;
+                    ++x;
+                    ++y;
                 }
 
-                V[MAX + k] = x;
+                V[offset + k] = x;
 
                 if (x >= N && y >= M) {
-                    auto hunks = Backtrack(trace, oldLines, newLines);
-                    return { Result::Status::OK, std::move(hunks), {} };
+                    finalD = d;
+                    break;
                 }
+            }
+            trace.push_back(V);
+            if (finalD >= 0) break;
+        }
+
+        if (finalD < 0) {
+            return { Result::Status::OK, {}, L"Внутренняя ошибка алгоритма" };
+        }
+
+        // Backtrack: восстанавливаем последовательность правок с конца
+        std::vector<Edit> edits;
+        int x = N, y = M;
+
+        for (int d = finalD; d > 0; --d) {
+            const auto& vPrev = trace[d - 1];
+            int k = x - y;
+
+            int prevK;
+            if (k == -d || (k != d && vPrev[offset + k - 1] < vPrev[offset + k + 1])) {
+                prevK = k + 1; // пришли insert'ом
+            }
+            else {
+                prevK = k - 1; // пришли delete'ом
+            }
+
+            int prevX = vPrev[offset + prevK];
+            int prevY = prevX - prevK;
+
+            // diagonal (equal) после шага
+            while (x > prevX && y > prevY) {
+                --x;
+                --y;
+                edits.push_back({ DiffType::DT_EQUAL, x, y });
+            }
+
+            if (x > prevX) {
+                --x;
+                edits.push_back({ DiffType::DT_DELETE, x, -1 });
+            }
+            else if (y > prevY) {
+                --y;
+                edits.push_back({ DiffType::DT_INSERT, -1, y });
             }
         }
 
-        return { Result::Status::OK, {}, L"Внутренняя ошибка алгоритма" };
+        // оставшаяся диагональ от (0,0)
+        while (x > 0 && y > 0) {
+            --x;
+            --y;
+            edits.push_back({ DiffType::DT_EQUAL, x, y });
+        }
+        while (x > 0) {
+            --x;
+            edits.push_back({ DiffType::DT_DELETE, x, -1 });
+        }
+        while (y > 0) {
+            --y;
+            edits.push_back({ DiffType::DT_INSERT, -1, y });
+        }
+
+        std::reverse(edits.begin(), edits.end());
+        return { Result::Status::OK, Coalesce(edits), {} };
     }
 
 } // namespace ChronoFile
