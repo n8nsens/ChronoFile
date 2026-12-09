@@ -66,6 +66,9 @@
     <ClCompile Include="MyersDiff.cpp">
       <Filter>Исходные файлы\core</Filter>
     </ClCompile>
+    <ClCompile Include="TextExtractor.cpp">
+      <Filter>Исходные файлы\core</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Utils.h">
@@ -105,6 +108,9 @@
       <Filter>Исходные файлы\ui</Filter>
     </ClInclude>
     <ClInclude Include="MyersDiff.h">
+      <Filter>Исходные файлы\core</Filter>
+    </ClInclude>
+    <ClInclude Include="TextExtractor.h">
       <Filter>Исходные файлы\core</Filter>
     </ClInclude>
   </ItemGroup>

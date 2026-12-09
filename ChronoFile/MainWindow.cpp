@@ -6,6 +6,8 @@
 #include "Colors.h"
 #include "Utils.h"
 #include "MyersDiff.h"
+#include "TextExtractor.h"
+#include <richedit.h>
 #include <stdio.h>
 #include <shellapi.h>
 #include <fstream>
@@ -105,6 +107,10 @@ void MainWindow::RunMessageLoop() {
 }
 
 void MainWindow::CreateControls(HWND hwnd) {
+    // ChronoUI_20261209 — маркер актуальной версии UI
+    // Rich Edit 4.1 для цветного diff
+    LoadLibraryW(L"Msftedit.dll");
+
     const int btnW = ChronoFile::Layout::BUTTON_WIDTH;
     const int btnH = ChronoFile::Layout::BUTTON_HEIGHT;
     const int pad = ChronoFile::Layout::PADDING_MEDIUM;
@@ -153,12 +159,7 @@ void MainWindow::CreateControls(HWND hwnd) {
     SendMessageW(m_hBtnFileOpen, WM_SETFONT, (WPARAM)m_hFont, TRUE);
     EnableWindow(m_hBtnFileOpen, FALSE);
 
-    m_hBtnFileCompare = CreateWindowExW(0, L"BUTTON", L"Сравнить",
-        WS_CHILD | BS_PUSHBUTTON, 0, 0, 90, btnH,
-        hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_FILE_COMPARE,
-        GetModuleHandleW(nullptr), nullptr);
-    SendMessageW(m_hBtnFileCompare, WM_SETFONT, (WPARAM)m_hFont, TRUE);
-    EnableWindow(m_hBtnFileCompare, FALSE);
+    m_hBtnFileCompare = nullptr;
 
     m_hBtnRestore = CreateWindowExW(0, L"BUTTON", L"Восстановить",
         WS_CHILD | BS_PUSHBUTTON, 0, 0, 110, btnH,
@@ -185,11 +186,11 @@ void MainWindow::CreateControls(HWND hwnd) {
     {
         LVCOLUMNW col = {};
         col.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
-        col.pszText = (LPWSTR)L"Папка"; col.cx = 160; col.iSubItem = 0;
+        col.pszText = (LPWSTR)L"Папка"; col.cx = 150; col.iSubItem = 0;
         ListView_InsertColumn(m_hSidebar, 0, &col);
         col.pszText = (LPWSTR)L"Файлы"; col.cx = 50; col.iSubItem = 1;
         ListView_InsertColumn(m_hSidebar, 1, &col);
-        col.pszText = (LPWSTR)L"Изменён"; col.cx = 95; col.iSubItem = 2;
+        col.pszText = (LPWSTR)L"Изменён"; col.cx = 120; col.iSubItem = 2;
         ListView_InsertColumn(m_hSidebar, 2, &col);
     }
 
@@ -239,13 +240,15 @@ void MainWindow::CreateControls(HWND hwnd) {
         ListView_InsertColumn(m_hListHistory, 3, &col);
     }
 
-    // Diff: многострочный EDIT (read-only)
+    // Diff: RichEdit (цветные строки)
     m_hDiffPanel = CreateWindowExW(
-        WS_EX_CLIENTEDGE, L"EDIT", L"",
+        WS_EX_CLIENTEDGE, MSFTEDIT_CLASS, L"",
         WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL,
         0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_DIFF_PANEL,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hDiffPanel, WM_SETFONT, (WPARAM)m_hFontMono, TRUE);
+    // фон
+    SendMessageW(m_hDiffPanel, EM_SETBKGNDCOLOR, 0, (LPARAM)RGB(255, 255, 255));
 
     m_hStatusBar = CreateWindowExW(0, L"STATIC", L"Готово",
         WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE,
@@ -284,6 +287,20 @@ void MainWindow::LayoutControls(int width, int height) {
 
     if (m_hSidebar)
         hdwp = DeferWindowPos(hdwp, m_hSidebar, nullptr, 0, toolbarH + 1, sidebarW, middleH, SWP_NOZORDER);
+
+    // Подогнать ширины колонок сайдбара под ширину панели (без обрезки даты)
+    if (m_hSidebar) {
+        // вычитаем рамку и возможный скролл
+        int inner = sidebarW - 4;
+        if (inner < 200) inner = 200;
+        int wFiles = 52;
+        int wDate = 125;
+        int wFolder = inner - wFiles - wDate;
+        if (wFolder < 80) wFolder = 80;
+        ListView_SetColumnWidth(m_hSidebar, 0, wFolder);
+        ListView_SetColumnWidth(m_hSidebar, 1, wFiles);
+        ListView_SetColumnWidth(m_hSidebar, 2, wDate);
+    }
     if (m_hSepUnderToolbar)
         hdwp = DeferWindowPos(hdwp, m_hSepUnderToolbar, nullptr, 0, toolbarH, width, 1, SWP_NOZORDER);
     if (m_hSepSidebar)
@@ -313,7 +330,7 @@ void MainWindow::LayoutControls(int width, int height) {
                 labelX, toolbarH + 1, labelW, headerH, SWP_NOZORDER);
     }
     else if (showFileActions) {
-        int labelWidth = contentW - 310 - pad * 2;
+        int labelWidth = contentW - 210 - pad * 2;
         if (labelWidth < 100) labelWidth = 100;
         if (m_hLabelHeader)
             hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
@@ -324,9 +341,6 @@ void MainWindow::LayoutControls(int width, int height) {
         if (m_hBtnFileOpen)
             hdwp = DeferWindowPos(hdwp, m_hBtnFileOpen, nullptr,
                 contentX + pad + labelWidth + 110, toolbarH + 1 + (headerH - btnH) / 2, 90, btnH, SWP_NOZORDER);
-        if (m_hBtnFileCompare)
-            hdwp = DeferWindowPos(hdwp, m_hBtnFileCompare, nullptr,
-                contentX + pad + labelWidth + 210, toolbarH + 1 + (headerH - btnH) / 2, 90, btnH, SWP_NOZORDER);
     }
     else {
         if (m_hLabelHeader)
@@ -354,7 +368,6 @@ void MainWindow::ShowView(ContentView view) {
     ShowWindow(m_hDiffPanel, SW_HIDE);
     ShowWindow(m_hBtnFileHistory, SW_HIDE);
     ShowWindow(m_hBtnFileOpen, SW_HIDE);
-    ShowWindow(m_hBtnFileCompare, SW_HIDE);
     ShowWindow(m_hBtnRestore, SW_HIDE);
     ShowWindow(m_hBtnBack, SW_HIDE);
 
@@ -365,7 +378,6 @@ void MainWindow::ShowView(ContentView view) {
         ShowWindow(m_hListFiles, SW_SHOW);
         ShowWindow(m_hBtnFileHistory, SW_SHOW);
         ShowWindow(m_hBtnFileOpen, SW_SHOW);
-        ShowWindow(m_hBtnFileCompare, SW_SHOW);
         break;
     case ContentView::History:
         ShowWindow(m_hListHistory, SW_SHOW);
@@ -394,7 +406,6 @@ void MainWindow::UpdateHeader(const std::wstring& text, bool showBack) {
 void MainWindow::UpdateFileActionButtons(bool enable) {
     EnableWindow(m_hBtnFileHistory, enable);
     EnableWindow(m_hBtnFileOpen, enable);
-    EnableWindow(m_hBtnFileCompare, enable);
 }
 
 void MainWindow::UpdateStatus(const std::wstring& text) {
@@ -701,9 +712,6 @@ void MainWindow::OnCommand(int id) {
     case ChronoFile::Const::ID_BTN_FILE_OPEN:
         OnFileOpenClicked();
         break;
-    case ChronoFile::Const::ID_BTN_FILE_COMPARE:
-        OnFileCompareClicked();
-        break;
     case ChronoFile::Const::ID_BTN_RESTORE:
         OnRestoreClicked();
         break;
@@ -711,56 +719,46 @@ void MainWindow::OnCommand(int id) {
 }
 
 std::vector<std::wstring> MainWindow::ReadTextFileLines(const std::wstring& path) {
-    std::vector<std::wstring> lines;
-    HANDLE hFile = CreateFileW(path.c_str(), GENERIC_READ,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (hFile == INVALID_HANDLE_VALUE) return lines;
+    return TextExtractor::ExtractLines(path);
+}
 
-    LARGE_INTEGER li = {};
-    GetFileSizeEx(hFile, &li);
-    if (li.QuadPart <= 0 || li.QuadPart > 10 * 1024 * 1024) { // max 10 MB
-        CloseHandle(hFile);
-        return lines;
+void MainWindow::AppendDiffLine(const std::wstring& line, COLORREF color) {
+    GETTEXTLENGTHEX gtl = {};
+    gtl.flags = GTL_DEFAULT;
+    gtl.codepage = 1200;
+    int len = (int)SendMessageW(m_hDiffPanel, EM_GETTEXTLENGTHEX, (WPARAM)&gtl, 0);
+    CHARRANGE cr = { len, len };
+    SendMessageW(m_hDiffPanel, EM_EXSETSEL, 0, (LPARAM)&cr);
+
+    CHARFORMAT2W cf = {};
+    cf.cbSize = sizeof(cf);
+    cf.dwMask = CFM_COLOR | CFM_BACKCOLOR | CFM_FACE | CFM_SIZE | CFM_BOLD;
+    cf.dwEffects = 0;
+    cf.crTextColor = color;
+    cf.yHeight = 180;
+    wcscpy_s(cf.szFaceName, L"Consolas");
+
+    if (color == RGB(180, 30, 30)) {
+        cf.crBackColor = RGB(255, 210, 210);
+        cf.dwEffects = CFE_BOLD;
+    }
+    else if (color == RGB(20, 120, 40)) {
+        cf.crBackColor = RGB(210, 255, 210);
+        cf.dwEffects = CFE_BOLD;
+    }
+    else {
+        cf.crBackColor = RGB(255, 255, 255);
     }
 
-    std::vector<char> buf((size_t)li.QuadPart);
-    DWORD read = 0;
-    ReadFile(hFile, buf.data(), (DWORD)buf.size(), &read, nullptr);
-    CloseHandle(hFile);
+    SendMessageW(m_hDiffPanel, EM_SETCHARFORMAT, SCF_SELECTION, (LPARAM)&cf);
 
-    // Простая эвристика бинарности
-    int nulls = 0;
-    for (DWORD i = 0; i < read && i < 4096; ++i)
-        if (buf[i] == 0) nulls++;
-    if (nulls > 8) return lines; // бинарный
-
-    // UTF-8 BOM
-    size_t start = 0;
-    if (read >= 3 && (unsigned char)buf[0] == 0xEF && (unsigned char)buf[1] == 0xBB && (unsigned char)buf[2] == 0xBF)
-        start = 3;
-
-    std::string content(buf.data() + start, buf.data() + read);
-    std::wstring wcontent = Utils::Utf8ToWString(content);
-
-    std::wstring line;
-    for (wchar_t ch : wcontent) {
-        if (ch == L'\n') {
-            if (!line.empty() && line.back() == L'\r') line.pop_back();
-            lines.push_back(line);
-            line.clear();
-        }
-        else {
-            line += ch;
-        }
-    }
-    if (!line.empty()) lines.push_back(line);
-    return lines;
+    std::wstring withNl = line + L"\r\n";
+    SendMessageW(m_hDiffPanel, EM_REPLACESEL, FALSE, (LPARAM)withNl.c_str());
 }
 
 void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
     ShowView(ContentView::Diff);
-    SetWindowTextW(m_hDiffPanel, L"Загрузка…");
+    SetWindowTextW(m_hDiffPanel, L"");
 
     if (!m_storage) {
         SetWindowTextW(m_hDiffPanel, L"Storage недоступен");
@@ -773,9 +771,9 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
     if (pathA.empty() || pathB.empty()) {
         std::wstring msg = L"Не удалось загрузить версии из хранилища.\r\n\r\n"
             L"Проверьте:\r\n"
-            L"1) Файл успел сохраниться (debounce ~5 сек после изменения)\r\n"
+            L"1) Файл успел сохраниться (debounce ~2 сек после изменения)\r\n"
             L"2) Рядом с .exe есть папка storage\\hot с .bin файлами\r\n"
-            L"3) В консоли есть строки [STORAGE] ... и [MATERIALIZE] ...\r\n\r\n";
+            L"3) В консоли есть строки [STORAGE] и [MATERIALIZE]\r\n\r\n";
         if (m_storage) {
             msg += L"Корень хранилища: " + m_storage->GetStorageRoot();
         }
@@ -786,32 +784,33 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
     auto linesA = ReadTextFileLines(pathA);
     auto linesB = ReadTextFileLines(pathB);
 
-    // Снимаем read-only и удаляем temp (не обязательно держать)
     SetFileAttributesW(pathA.c_str(), FILE_ATTRIBUTE_NORMAL);
     SetFileAttributesW(pathB.c_str(), FILE_ATTRIBUTE_NORMAL);
-    if (versionIdA != versionIdB) {
-        // оставляем один temp если одинаковые
-    }
+
+    const COLORREF colEqual = RGB(40, 40, 40);
+    const COLORREF colDelete = RGB(180, 30, 30);   // красный — удалено
+    const COLORREF colInsert = RGB(20, 120, 40);  // зелёный — добавлено
+    const COLORREF colMeta = RGB(100, 100, 110);
 
     if (linesA.empty() && linesB.empty()) {
-        SetWindowTextW(m_hDiffPanel,
-            L"Файл бинарный или пустой.\n\n"
-            L"Для бинарных файлов доступны только метаданные (размер, хэш, дата).\n"
-            L"Текстовый diff поддерживается для TXT, кода и других текстовых форматов.");
+        AppendDiffLine(L"Файл бинарный, пустой, или не удалось извлечь текст.", colMeta);
+        AppendDiffLine(L"", colMeta);
+        AppendDiffLine(L"Поддерживается:", colMeta);
+        AppendDiffLine(L"  • TXT / код / markdown / json / …", colMeta);
+        AppendDiffLine(L"  • DOCX / DOC — через Microsoft Word (если установлен) или разбор XML", colMeta);
+        AppendDiffLine(L"  • XLSX — shared strings (текст ячеек)", colMeta);
+        AppendDiffLine(L"  • Картинки и прочий бинарный контент — только метаданные (размер, хэш, дата)", colMeta);
         return;
     }
 
     if (versionIdA == versionIdB) {
-        // Просто показываем содержимое
-        std::wstring text;
+        AppendDiffLine(L"  Содержимое версии:", colMeta);
+        AppendDiffLine(L"────────────────────────────────────────", colMeta);
         for (size_t i = 0; i < linesA.size(); ++i) {
-            wchar_t num[16];
-            swprintf_s(num, L"%4zu | ", i + 1);
-            text += num;
-            text += linesA[i];
-            text += L"\r\n";
+            wchar_t num[32];
+            swprintf_s(num, L"  %4zu | ", i + 1);
+            AppendDiffLine(std::wstring(num) + linesA[i], colEqual);
         }
-        SetWindowTextW(m_hDiffPanel, text.c_str());
         return;
     }
 
@@ -821,21 +820,19 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
         return;
     }
 
-    std::wstring text;
-    text.reserve(4096);
-    text += L"  Легенда:  [ ] без изменений   [-] удалено   [+] добавлено\r\n";
-    text += L"────────────────────────────────────────────────────────────\r\n";
+    AppendDiffLine(L"  Легенда:  серый = без изменений   красный = удалено (−)   зелёный = добавлено (+)", colMeta);
+    AppendDiffLine(L"────────────────────────────────────────────────────────────", colMeta);
 
+    int lineCount = 0;
     for (const auto& h : result.hunks) {
         if (h.type == ChronoFile::DiffType::DT_EQUAL) {
             for (int i = 0; i < h.oldCount; ++i) {
                 int idx = h.oldStart + i;
                 if (idx >= 0 && idx < (int)linesA.size()) {
-                    wchar_t num[24];
+                    wchar_t num[32];
                     swprintf_s(num, L"  %4d | ", idx + 1);
-                    text += num;
-                    text += linesA[idx];
-                    text += L"\r\n";
+                    AppendDiffLine(std::wstring(num) + linesA[idx], colEqual);
+                    if (++lineCount > 8000) goto done;
                 }
             }
         }
@@ -843,11 +840,10 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
             for (int i = 0; i < h.oldCount; ++i) {
                 int idx = h.oldStart + i;
                 if (idx >= 0 && idx < (int)linesA.size()) {
-                    wchar_t num[24];
-                    swprintf_s(num, L"- %4d | ", idx + 1);
-                    text += num;
-                    text += linesA[idx];
-                    text += L"\r\n";
+                    wchar_t num[32];
+                    swprintf_s(num, L"− %4d | ", idx + 1);
+                    AppendDiffLine(std::wstring(num) + linesA[idx], colDelete);
+                    if (++lineCount > 8000) goto done;
                 }
             }
         }
@@ -855,20 +851,22 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
             for (int i = 0; i < h.newCount; ++i) {
                 int idx = h.newStart + i;
                 if (idx >= 0 && idx < (int)linesB.size()) {
-                    wchar_t num[24];
+                    wchar_t num[32];
                     swprintf_s(num, L"+ %4d | ", idx + 1);
-                    text += num;
-                    text += linesB[idx];
-                    text += L"\r\n";
+                    AppendDiffLine(std::wstring(num) + linesB[idx], colInsert);
+                    if (++lineCount > 8000) goto done;
                 }
             }
         }
     }
+done:
+    if (lineCount > 8000)
+        AppendDiffLine(L"… (вывод обрезан)", colMeta);
 
-    if (text.size() > 500000)
-        text = text.substr(0, 500000) + L"\r\n… (обрезано)";
-
-    SetWindowTextW(m_hDiffPanel, text.c_str());
+    // курсор в начало
+    CHARRANGE top = { 0, 0 };
+    SendMessageW(m_hDiffPanel, EM_EXSETSEL, 0, (LPARAM)&top);
+    SendMessageW(m_hDiffPanel, EM_SCROLLCARET, 0, 0);
 }
 
 LRESULT MainWindow::OnCtlColorStatic(WPARAM wParam, LPARAM lParam) {

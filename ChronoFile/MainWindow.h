@@ -67,7 +67,7 @@ private:
     HWND m_hLabelHeader = nullptr;
     HWND m_hListFiles = nullptr;
     HWND m_hListHistory = nullptr;
-    HWND m_hDiffPanel = nullptr;   // для текста используем EDIT multiline
+    HWND m_hDiffPanel = nullptr;   // RichEdit — цветной diff
     HWND m_hStatusBar = nullptr;
 
     HWND m_hSepUnderToolbar = nullptr;
@@ -132,6 +132,8 @@ private:
 
     void ShowTextDiff(int64_t versionIdA, int64_t versionIdB);
     std::vector<std::wstring> ReadTextFileLines(const std::wstring& path);
+    void SetDiffRichText(const std::wstring& plainFallback);
+    void AppendDiffLine(const std::wstring& line, COLORREF color);
 
     LRESULT OnCtlColorStatic(WPARAM wParam, LPARAM lParam);
 };
