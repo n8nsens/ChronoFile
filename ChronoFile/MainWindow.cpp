@@ -7,6 +7,8 @@
 #include "Utils.h"
 #include "MyersDiff.h"
 #include "TextExtractor.h"
+#include "OfficeParser.h"
+#include "OfficeDiff.h"
 #include <richedit.h>
 #include <stdio.h>
 #include <shellapi.h>
@@ -124,19 +126,26 @@ void MainWindow::CreateControls(HWND hwnd) {
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAddFolder, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    m_hBtnSettings = CreateWindowExW(0, L"BUTTON", L"⚙",
+    m_hBtnSettings = CreateWindowExW(0, L"BUTTON", L"Настройки",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp, (toolbarH - btnH) / 2, 40, btnH,
+        pad + 100 + sp, (toolbarH - btnH) / 2, 100, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_SETTINGS,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnSettings, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    m_hBtnAbout = CreateWindowExW(0, L"BUTTON", L"?",
+    m_hBtnAbout = CreateWindowExW(0, L"BUTTON", L"О программе",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp + 40 + sp, (toolbarH - btnH) / 2, 40, btnH,
+        pad + 100 + sp + 100 + sp, (toolbarH - btnH) / 2, 120, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ABOUT,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAbout, WM_SETFONT, (WPARAM)m_hFont, TRUE);
+
+    m_hBtnRefresh = CreateWindowExW(0, L"BUTTON", L"Обновить",
+        WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+        pad + 100 + sp + 100 + sp + 120 + sp, (toolbarH - btnH) / 2, 90, btnH,
+        hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_REFRESH,
+        GetModuleHandleW(nullptr), nullptr);
+    SendMessageW(m_hBtnRefresh, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
     m_hBtnBack = CreateWindowExW(0, L"BUTTON", L"← Назад",
         WS_CHILD | BS_PUSHBUTTON,
@@ -216,7 +225,7 @@ void MainWindow::CreateControls(HWND hwnd) {
         ListView_InsertColumn(m_hListFiles, 1, &col);
         col.pszText = (LPWSTR)L"Размер"; col.cx = 90; col.iSubItem = 2;
         ListView_InsertColumn(m_hListFiles, 2, &col);
-        col.pszText = (LPWSTR)L"Версий"; col.cx = 60; col.iSubItem = 3;
+        col.pszText = (LPWSTR)L"Статус"; col.cx = 70; col.iSubItem = 3;
         ListView_InsertColumn(m_hListFiles, 3, &col);
     }
 
@@ -463,6 +472,8 @@ void MainWindow::LoadFilesForFolder(int folderIndex) {
         ui.date = f.lastModified > 0 ? Utils::UnixToTimestamp(f.lastModified) : L"—";
         ui.size = Utils::FormatFileSize(f.size);
         ui.versionCount = f.versionCount;
+        DWORD attr = GetFileAttributesW(f.path.c_str());
+        ui.deleted = (attr == INVALID_FILE_ATTRIBUTES);
         m_currentFiles.push_back(ui);
     }
 }
@@ -478,9 +489,14 @@ void MainWindow::PopulateFilesList() {
         ListView_InsertItem(m_hListFiles, &item);
         ListView_SetItemText(m_hListFiles, (int)i, 1, (LPWSTR)m_currentFiles[i].date.c_str());
         ListView_SetItemText(m_hListFiles, (int)i, 2, (LPWSTR)m_currentFiles[i].size.c_str());
-        wchar_t buf[16];
-        swprintf_s(buf, L"%d", m_currentFiles[i].versionCount);
-        ListView_SetItemText(m_hListFiles, (int)i, 3, buf);
+        std::wstring verCol;
+        if (m_currentFiles[i].deleted) {
+            verCol = L"удалён";
+        }
+        else {
+            verCol = std::to_wstring(m_currentFiles[i].versionCount);
+        }
+        ListView_SetItemText(m_hListFiles, (int)i, 3, (LPWSTR)verCol.c_str());
     }
     m_selectedFileIndex = -1;
     UpdateFileActionButtons(false);
@@ -650,6 +666,58 @@ void MainWindow::OnAddFolder() {
         L"ChronoFile", MB_OK | MB_ICONINFORMATION);
 }
 
+void MainWindow::OnRefresh() {
+    // Обновить данные из БД и перерисовать текущий вид
+    int savedFolder = m_selectedFolderIndex;
+    int savedFile = m_selectedFileIndex;
+    std::wstring savedFileName = m_selectedFileName;
+    ContentView view = m_currentView;
+
+    ReloadFoldersFromDb();
+    PopulateFolderList();
+
+    if (savedFolder >= 0 && savedFolder < (int)m_folders.size()) {
+        // восстановить выбор папки
+        ListView_SetItemState(m_hSidebar, savedFolder, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        LoadFilesForFolder(savedFolder);
+        PopulateFilesList();
+
+        if (view == ContentView::Files || view == ContentView::Empty) {
+            ShowView(ContentView::Files);
+            UpdateHeader(L"Файлы: " + m_folders[savedFolder].path, false);
+        }
+        else if (view == ContentView::History || view == ContentView::Diff) {
+            // найти файл снова
+            int fileIdx = -1;
+            for (size_t i = 0; i < m_currentFiles.size(); ++i) {
+                if (m_currentFiles[i].name == savedFileName) {
+                    fileIdx = (int)i;
+                    break;
+                }
+            }
+            if (fileIdx >= 0) {
+                m_selectedFileIndex = fileIdx;
+                m_selectedFileName = m_currentFiles[fileIdx].name;
+                m_selectedFilePath = m_currentFiles[fileIdx].fullPath;
+                LoadVersionsForFile(m_currentFiles[fileIdx].id);
+                PopulateHistoryList();
+                ShowView(ContentView::History);
+                UpdateHeader(L"История: " + m_selectedFileName, true);
+            }
+            else {
+                ShowView(ContentView::Files);
+                UpdateHeader(L"Файлы: " + m_folders[savedFolder].path, false);
+            }
+        }
+    }
+    else {
+        ShowView(ContentView::Empty);
+        UpdateHeader(L"Выберите папку слева", false);
+    }
+
+    UpdateStatus(L"");
+}
+
 void MainWindow::StartMonitorForFolder(const std::wstring& path) {
     if (!m_storage) return;
     auto mon = std::make_unique<Monitor>(path, m_storage);
@@ -689,6 +757,9 @@ void MainWindow::OnCommand(int id) {
     switch (id) {
     case ChronoFile::Const::ID_BTN_ADD_FOLDER:
         OnAddFolder();
+        break;
+    case ChronoFile::Const::ID_BTN_REFRESH:
+        OnRefresh();
         break;
     case ChronoFile::Const::ID_BTN_SETTINGS:
         MessageBoxW(m_hwnd,
@@ -781,25 +852,39 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
         return;
     }
 
-    auto linesA = ReadTextFileLines(pathA);
-    auto linesB = ReadTextFileLines(pathB);
+    SetWindowTextW(m_hDiffPanel, L"Анализ…");
 
     SetFileAttributesW(pathA.c_str(), FILE_ATTRIBUTE_NORMAL);
     SetFileAttributesW(pathB.c_str(), FILE_ATTRIBUTE_NORMAL);
 
     const COLORREF colEqual = RGB(40, 40, 40);
-    const COLORREF colDelete = RGB(180, 30, 30);   // красный — удалено
-    const COLORREF colInsert = RGB(20, 120, 40);  // зелёный — добавлено
+    const COLORREF colDelete = RGB(180, 30, 30);
+    const COLORREF colInsert = RGB(20, 120, 40);
+    const COLORREF colModify = RGB(160, 100, 0);
     const COLORREF colMeta = RGB(100, 100, 110);
 
+    std::vector<std::wstring> linesA;
+    std::vector<std::wstring> linesB;
+
+    if (OfficeParser::IsOfficePath(pathA) || OfficeParser::IsOfficePath(pathB)) {
+        auto docA = OfficeParser::ParseFile(pathA);
+        auto docB = OfficeParser::ParseFile(pathB);
+        linesA = OfficeDiff::Flatten(docA);
+        linesB = OfficeDiff::Flatten(docB);
+    }
+    else {
+        linesA = ReadTextFileLines(pathA);
+        linesB = ReadTextFileLines(pathB);
+    }
+
+    SetWindowTextW(m_hDiffPanel, L"");
+    SendMessageW(m_hDiffPanel, WM_SETREDRAW, FALSE, 0);
+
     if (linesA.empty() && linesB.empty()) {
-        AppendDiffLine(L"Файл бинарный, пустой, или не удалось извлечь текст.", colMeta);
-        AppendDiffLine(L"", colMeta);
-        AppendDiffLine(L"Поддерживается:", colMeta);
-        AppendDiffLine(L"  • TXT / код / markdown / json / …", colMeta);
-        AppendDiffLine(L"  • DOCX / DOC — через Microsoft Word (если установлен) или разбор XML", colMeta);
-        AppendDiffLine(L"  • XLSX — shared strings (текст ячеек)", colMeta);
-        AppendDiffLine(L"  • Картинки и прочий бинарный контент — только метаданные (размер, хэш, дата)", colMeta);
+        AppendDiffLine(L"Файл бинарный или пустой. Текстовый diff: TXT, код, md, json…", colMeta);
+        AppendDiffLine(L"DOCX/XLSX: структурное сравнение (абзацы, таблицы, ячейки, изображения).", colMeta);
+        SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(m_hDiffPanel, nullptr, TRUE);
         return;
     }
 
@@ -811,16 +896,19 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
             swprintf_s(num, L"  %4zu | ", i + 1);
             AppendDiffLine(std::wstring(num) + linesA[i], colEqual);
         }
+        SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
+        InvalidateRect(m_hDiffPanel, nullptr, TRUE);
         return;
     }
 
     auto result = ChronoFile::MyersDiff::Compute(linesA, linesB);
     if (result.status == ChronoFile::MyersDiff::Result::Status::TOO_LARGE) {
+        SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
         SetWindowTextW(m_hDiffPanel, result.errorMessage.c_str());
         return;
     }
 
-    AppendDiffLine(L"  Легенда:  серый = без изменений   красный = удалено (−)   зелёный = добавлено (+)", colMeta);
+    AppendDiffLine(L"  [ ] без изменений    [-] удалено    [+] добавлено", colMeta);
     AppendDiffLine(L"────────────────────────────────────────────────────────────", colMeta);
 
     int lineCount = 0;
@@ -862,6 +950,9 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
 done:
     if (lineCount > 8000)
         AppendDiffLine(L"… (вывод обрезан)", colMeta);
+
+    SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
+    InvalidateRect(m_hDiffPanel, nullptr, TRUE);
 
     // курсор в начало
     CHARRANGE top = { 0, 0 };

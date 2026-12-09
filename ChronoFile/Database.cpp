@@ -386,3 +386,54 @@ int64_t Database::GetLastChangeInFolder(int64_t folderId) {
     sqlite3_finalize(stmt);
     return ts;
 }
+
+bool Database::DeleteFileRecord(int64_t fileId) {
+    if (fileId < 0) return false;
+    sqlite3_stmt* stmt = nullptr;
+
+    ExecSQL("BEGIN TRANSACTION;");
+    try {
+        const char* sel = "SELECT blob_sha256 FROM versions WHERE file_id = ?;";
+        sqlite3_prepare_v2((sqlite3*)m_db, sel, -1, &stmt, nullptr);
+        sqlite3_bind_int64(stmt, 1, fileId);
+        std::vector<std::string> hashes;
+        while (sqlite3_step(stmt) == SQLITE_ROW) {
+            const char* h = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+            if (h) hashes.push_back(h);
+        }
+        sqlite3_finalize(stmt);
+
+        const char* delV = "DELETE FROM versions WHERE file_id = ?;";
+        sqlite3_prepare_v2((sqlite3*)m_db, delV, -1, &stmt, nullptr);
+        sqlite3_bind_int64(stmt, 1, fileId);
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+
+        const char* delF = "DELETE FROM files WHERE id = ?;";
+        sqlite3_prepare_v2((sqlite3*)m_db, delF, -1, &stmt, nullptr);
+        sqlite3_bind_int64(stmt, 1, fileId);
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+
+        for (const auto& sha : hashes) {
+            const char* dec = "UPDATE blobs SET ref_count = ref_count - 1 WHERE sha256 = ?;";
+            sqlite3_prepare_v2((sqlite3*)m_db, dec, -1, &stmt, nullptr);
+            sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+
+            const char* purge = "DELETE FROM blobs WHERE sha256 = ? AND ref_count <= 0;";
+            sqlite3_prepare_v2((sqlite3*)m_db, purge, -1, &stmt, nullptr);
+            sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
+            sqlite3_step(stmt);
+            sqlite3_finalize(stmt);
+        }
+
+        ExecSQL("COMMIT;");
+        return true;
+    }
+    catch (...) {
+        ExecSQL("ROLLBACK;");
+        return false;
+    }
+}

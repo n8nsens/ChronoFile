@@ -37,6 +37,9 @@
     <Filter Include="Файлы заголовков\include">
       <UniqueIdentifier>{af3f857d-9cb7-4dca-a520-93c39487217d}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Исходные файлы\parser">
+      <UniqueIdentifier>{cf51b94d-f834-4546-abe7-510b5626ffca}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="main.cpp">
@@ -68,6 +71,12 @@
     </ClCompile>
     <ClCompile Include="TextExtractor.cpp">
       <Filter>Исходные файлы\core</Filter>
+    </ClCompile>
+    <ClCompile Include="OfficeParser.cpp">
+      <Filter>Исходные файлы\parser</Filter>
+    </ClCompile>
+    <ClCompile Include="OfficeDiff.cpp">
+      <Filter>Исходные файлы\parser</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -112,6 +121,15 @@
     </ClInclude>
     <ClInclude Include="TextExtractor.h">
       <Filter>Исходные файлы\core</Filter>
+    </ClInclude>
+    <ClInclude Include="OfficeModel.h">
+      <Filter>Исходные файлы\parser</Filter>
+    </ClInclude>
+    <ClInclude Include="OfficeParser.h">
+      <Filter>Исходные файлы\parser</Filter>
+    </ClInclude>
+    <ClInclude Include="OfficeDiff.h">
+      <Filter>Исходные файлы\parser</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

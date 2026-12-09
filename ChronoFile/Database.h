@@ -56,6 +56,7 @@ public:
     void RemoveWatchFolder(int64_t folderId);
     std::vector<WatchFolder> GetAllWatchFolders();
     std::vector<DbFileInfo> GetFilesInFolder(int64_t folderId);
+    bool DeleteFileRecord(int64_t fileId);
 
     // Статистика
     int GetFileCountInFolder(int64_t folderId);

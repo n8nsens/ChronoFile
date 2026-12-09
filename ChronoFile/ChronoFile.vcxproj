@@ -147,6 +147,8 @@
     <ClCompile Include="MainWindow.cpp" />
     <ClCompile Include="Monitor.cpp" />
     <ClCompile Include="MyersDiff.cpp" />
+    <ClCompile Include="OfficeDiff.cpp" />
+    <ClCompile Include="OfficeParser.cpp" />
     <ClCompile Include="sqlite3.c">
       <CompileAs Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">CompileAsC</CompileAs>
       <CompileAs Condition="'$(Configuration)|$(Platform)'=='Release|x64'">CompileAsC</CompileAs>
@@ -164,6 +166,9 @@
     <ClInclude Include="MainWindow.h" />
     <ClInclude Include="Monitor.h" />
     <ClInclude Include="MyersDiff.h" />
+    <ClInclude Include="OfficeDiff.h" />
+    <ClInclude Include="OfficeModel.h" />
+    <ClInclude Include="OfficeParser.h" />
     <ClInclude Include="sqlite3.h" />
     <ClInclude Include="sqlite3ext.h" />
     <ClInclude Include="Storage.h" />

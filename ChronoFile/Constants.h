@@ -12,6 +12,7 @@ namespace ChronoFile {
         constexpr int ID_BTN_ADD_FOLDER = 1101;
         constexpr int ID_BTN_SETTINGS = 1102;
         constexpr int ID_BTN_ABOUT = 1103;
+        constexpr int ID_BTN_REFRESH = 1104;
 
         // Экраны контента
         constexpr int ID_LIST_FILES = 1201;
@@ -28,6 +29,7 @@ namespace ChronoFile {
         constexpr int ID_BTN_FILE_HISTORY = 1305;
         constexpr int ID_BTN_FILE_OPEN = 1306;
         constexpr int ID_BTN_FILE_COMPARE = 1307;
+        constexpr int ID_BTN_FILE_REMOVE = 1308;
 
         // Модальные диалоги
         constexpr int ID_DLG_SETTINGS = 1401;

@@ -25,6 +25,7 @@ struct UiFileInfo {
     std::wstring date;
     std::wstring size;
     int versionCount = 0;
+    bool deleted = false;
 };
 
 struct UiVersionInfo {
@@ -57,6 +58,7 @@ private:
     HWND m_hBtnAddFolder = nullptr;
     HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
+    HWND m_hBtnRefresh = nullptr;
     HWND m_hBtnBack = nullptr;
     HWND m_hBtnFileHistory = nullptr;
     HWND m_hBtnFileOpen = nullptr;
@@ -125,6 +127,7 @@ private:
     void OnVersionSelected(int index);
     void OnRestoreClicked();
     void OnAddFolder();
+    void OnRefresh();
     void StartMonitorForFolder(const std::wstring& path);
     void StopAllMonitors();
     void GoBack();
