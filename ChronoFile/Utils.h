@@ -14,9 +14,9 @@ namespace Utils {
     std::wstring Utf8ToWString(const std::string& str);
     std::wstring UnixToTimestamp(int64_t unixTime);
 
-    // Форматирование размера файла
+
     std::wstring FormatFileSize(int64_t bytes);
 
-    // Диалог выбора папки (IFileDialog)
+
     std::wstring BrowseForFolder(HWND hwndOwner, const std::wstring& title);
 }

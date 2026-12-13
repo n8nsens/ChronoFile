@@ -1,18 +1,18 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
-#include <cstdint>
 
 struct OfficeParagraph {
     std::wstring text;
 };
 
-struct OfficeTableCell {
+struct OfficeCell {
     std::wstring text;
 };
 
 struct OfficeTableRow {
-    std::vector<OfficeTableCell> cells;
+    std::vector<OfficeCell> cells;
 };
 
 struct OfficeTable {
@@ -21,30 +21,19 @@ struct OfficeTable {
 
 struct OfficeMedia {
     std::wstring name;
-    int64_t size = 0;
     std::string sha256;
+    int64_t size = 0;
 };
 
-struct OfficeCellRef {
+struct OfficeSpreadsheetCell {
     std::wstring addr;
     std::wstring value;
 };
 
 struct OfficeDocument {
+    bool isSpreadsheet = false;
     std::vector<OfficeParagraph> paragraphs;
     std::vector<OfficeTable> tables;
     std::vector<OfficeMedia> media;
-    std::vector<OfficeCellRef> cells;
-    bool isSpreadsheet = false;
-};
-
-enum class OfficeChangeKind {
-    Added,
-    Removed,
-    Modified
-};
-
-struct OfficeChange {
-    OfficeChangeKind kind = OfficeChangeKind::Modified;
-    std::wstring text;
+    std::vector<OfficeSpreadsheetCell> cells;
 };

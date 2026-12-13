@@ -47,7 +47,7 @@ namespace Hasher {
             return L"";
         }
 
-        const DWORD CHUNK_SIZE = 1024 * 1024; // 1 МБ
+        const DWORD CHUNK_SIZE = 1024 * 1024;
         std::vector<BYTE> buffer(CHUNK_SIZE);
         DWORD bytesRead = 0;
         bool hashSuccess = true;

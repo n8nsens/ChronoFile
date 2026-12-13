@@ -117,7 +117,6 @@ namespace TextExtractor {
             return SplitLines(Utils::Utf8ToWString(content));
         }
 
-        // Распаковать DOCX через tar.exe (Win10+ умеет ZIP) → word/document.xml
         std::vector<std::wstring> ExtractDocxViaTar(const std::wstring& path) {
             wchar_t tempPath[MAX_PATH];
             GetTempPathW(MAX_PATH, tempPath);
@@ -130,7 +129,7 @@ namespace TextExtractor {
                 return {};
             }
 
-            // tar -xf doc.zip word/document.xml
+
             std::wstring cmd = L"tar -xf \"" + zipCopy + L"\" -C \"" + workDir + L"\" word/document.xml";
 
             STARTUPINFOW si = {};
@@ -155,9 +154,9 @@ namespace TextExtractor {
             CloseHandle(pi.hThread);
 
             std::wstring xmlPath = workDir + L"\\word\\document.xml";
-            auto lines = ReadPlainText(xmlPath); // as binary-safe read into string
+            auto lines = ReadPlainText(xmlPath);
 
-            // Перечитаем как UTF-8 XML
+
             HANDLE h = CreateFileW(xmlPath.c_str(), GENERIC_READ, FILE_SHARE_READ,
                 nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
             std::vector<std::wstring> result;
@@ -174,7 +173,7 @@ namespace TextExtractor {
                 CloseHandle(h);
             }
 
-            // cleanup
+
             DeleteFileW(xmlPath.c_str());
             RemoveDirectoryW((workDir + L"\\word").c_str());
             DeleteFileW(zipCopy.c_str());
@@ -252,7 +251,7 @@ namespace TextExtractor {
             return result;
         }
 
-    } // namespace
+    }
 
     bool IsLikelyTextExtension(const std::wstring& path) {
         std::wstring e = ToLowerExt(path);
@@ -287,7 +286,7 @@ namespace TextExtractor {
             return {};
         }
         if (e == L".doc" || e == L".xls" || e == L".pptx") {
-            // старые OLE-форматы без tar
+
             return {};
         }
 
@@ -295,8 +294,8 @@ namespace TextExtractor {
             return ReadPlainText(filePath);
         }
 
-        // последняя попытка — как текст
+
         return ReadPlainText(filePath);
     }
 
-} // namespace TextExtractor
+}

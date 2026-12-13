@@ -7,7 +7,7 @@
 
 class Storage {
 public:
-    // db должен жить дольше Storage
+
     Storage(const std::wstring& logPath, Database* db);
     ~Storage();
 
@@ -17,16 +17,15 @@ public:
     void LogEvent(const wchar_t* action, const std::wstring& filename);
 
     bool RestoreVersion(int64_t versionId);
-    void PrintHistory(const std::wstring& filePath);
 
-    // Путь к блобу по хэшу
+
     std::wstring GetBlobPath(const std::string& sha256) const;
 
-    // Прочитать содержимое версии во временный файл (для diff/open)
-    // Возвращает путь к temp-файлу или пустую строку при ошибке
+
+
     std::wstring MaterializeVersion(int64_t versionId);
 
-    // Корень хранилища (абсолютный)
+
     const std::wstring& GetStorageRoot() const { return m_storageRoot; }
 
 private:
@@ -35,9 +34,9 @@ private:
     const std::chrono::seconds m_debounceDuration{ 2 };
     Database* m_db = nullptr;
 
-    std::wstring m_baseDir;      // каталог exe
-    std::wstring m_storageRoot;  // baseDir\storage\hot
-    std::wstring m_tempRoot;     // baseDir\storage\temp
+    std::wstring m_baseDir;
+    std::wstring m_storageRoot;
+    std::wstring m_tempRoot;
 
     bool InitLogFile(const std::wstring& logPath);
     void CloseLogFile();

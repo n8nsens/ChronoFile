@@ -6,13 +6,10 @@ namespace ChronoFile {
 
     namespace {
 
-        // Классический Myers O(ND) с корректным backtrack.
-        // V индексируется как V[k + offset], offset = MAX.
-
         struct Edit {
             DiffType type;
-            int oldIdx; // для EQUAL/DELETE
-            int newIdx; // для EQUAL/INSERT
+            int oldIdx;
+            int newIdx;
         };
 
         std::vector<DiffHunk> Coalesce(const std::vector<Edit>& edits) {
@@ -51,7 +48,7 @@ namespace ChronoFile {
             return hunks;
         }
 
-    } // namespace
+    }
 
     MyersDiff::Result MyersDiff::Compute(
         const std::vector<std::wstring>& oldLines,
@@ -76,11 +73,11 @@ namespace ChronoFile {
 
         const int MAX = N + M;
         const int offset = MAX;
-        // trace[d] = снимок V после завершения глубины d
+
         std::vector<std::vector<int>> trace;
         std::vector<int> V(2 * MAX + 1, 0);
 
-        // k = x - y; при d=0 начинаем с (0,0)
+
         V[offset + 1] = 0;
 
         int finalD = -1;
@@ -88,11 +85,11 @@ namespace ChronoFile {
             for (int k = -d; k <= d; k += 2) {
                 int x;
                 if (k == -d || (k != d && V[offset + k - 1] < V[offset + k + 1])) {
-                    // вниз: insert
+
                     x = V[offset + k + 1];
                 }
                 else {
-                    // вправо: delete
+
                     x = V[offset + k - 1] + 1;
                 }
                 int y = x - k;
@@ -117,7 +114,7 @@ namespace ChronoFile {
             return { Result::Status::TOO_LARGE, {}, L"Слишком много изменений для сравнения" };
         }
 
-        // Backtrack: восстанавливаем последовательность правок с конца
+
         std::vector<Edit> edits;
         int x = N, y = M;
 
@@ -127,16 +124,16 @@ namespace ChronoFile {
 
             int prevK;
             if (k == -d || (k != d && vPrev[offset + k - 1] < vPrev[offset + k + 1])) {
-                prevK = k + 1; // пришли insert'ом
+                prevK = k + 1;
             }
             else {
-                prevK = k - 1; // пришли delete'ом
+                prevK = k - 1;
             }
 
             int prevX = vPrev[offset + prevK];
             int prevY = prevX - prevK;
 
-            // diagonal (equal) после шага
+
             while (x > prevX && y > prevY) {
                 --x;
                 --y;
@@ -153,7 +150,7 @@ namespace ChronoFile {
             }
         }
 
-        // оставшаяся диагональ от (0,0)
+
         while (x > 0 && y > 0) {
             --x;
             --y;
@@ -172,4 +169,4 @@ namespace ChronoFile {
         return { Result::Status::OK, Coalesce(edits), {} };
     }
 
-} // namespace ChronoFile
+}

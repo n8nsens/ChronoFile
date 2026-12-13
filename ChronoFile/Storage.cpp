@@ -26,7 +26,7 @@ Storage::Storage(const std::wstring& logPath, Database* db)
     CreateDirectoryW(m_tempRoot.c_str(), nullptr);
     CreateDirectoryW((m_baseDir + L"\\logs").c_str(), nullptr);
 
-    // logPath может быть относительным — делаем абсолютным
+
     std::wstring absLog = logPath;
     if (logPath.size() < 2 || logPath[1] != L':') {
         absLog = m_baseDir + L"\\" + logPath;
@@ -39,7 +39,7 @@ Storage::~Storage() {
 }
 
 bool Storage::InitLogFile(const std::wstring& logPath) {
-    // убедимся что родитель есть
+
     size_t slash = logPath.find_last_of(L"\\/");
     if (slash != std::wstring::npos) {
         CreateDirectoryW(logPath.substr(0, slash).c_str(), nullptr);
@@ -223,7 +223,7 @@ bool Storage::RestoreVersion(int64_t versionId) {
         CreateDirectoryW(destPath.substr(0, lastSlash).c_str(), nullptr);
     }
 
-    // снимаем read-only у цели, если есть
+
     SetFileAttributesW(destPath.c_str(), FILE_ATTRIBUTE_NORMAL);
 
     if (CopyFileW(blobPath.c_str(), destPath.c_str(), FALSE)) {
@@ -257,7 +257,7 @@ std::wstring Storage::MaterializeVersion(int64_t versionId) {
         versionId, info.sha256.c_str(), blobPath.c_str());
 
     if (GetFileAttributesW(blobPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        // fallback: относительный путь (на случай старых блобов в cwd)
+
         std::wstring alt = L"storage\\hot\\" + Utils::Utf8ToWString(info.sha256) + L".bin";
         wprintf(L"[MATERIALIZE] not found, try alt: %ls\n", alt.c_str());
         if (GetFileAttributesW(alt.c_str()) != INVALID_FILE_ATTRIBUTES) {
@@ -275,7 +275,7 @@ std::wstring Storage::MaterializeVersion(int64_t versionId) {
     if (origName.empty()) origName = L"file.bin";
     std::wstring tempPath = m_tempRoot + L"\\v" + std::to_wstring(versionId) + L"_" + origName;
 
-    // если temp уже есть — снимаем атрибуты и перезаписываем
+
     SetFileAttributesW(tempPath.c_str(), FILE_ATTRIBUTE_NORMAL);
     DeleteFileW(tempPath.c_str());
 
@@ -288,23 +288,3 @@ std::wstring Storage::MaterializeVersion(int64_t versionId) {
     return L"";
 }
 
-void Storage::PrintHistory(const std::wstring& filePath) {
-    if (!m_db) return;
-    int64_t fileId = m_db->GetFileId(filePath);
-    if (fileId == -1) {
-        wprintf(L"Файл не найден: %ls\n", filePath.c_str());
-        return;
-    }
-
-    auto versions = m_db->GetVersions(fileId);
-    if (versions.empty()) {
-        wprintf(L"История пуста: %ls\n", filePath.c_str());
-        return;
-    }
-
-    wprintf(L"\nИстория: %ls\n", filePath.c_str());
-    for (const auto& v : versions) {
-        std::wstring timeStr = Utils::UnixToTimestamp(v.created_at);
-        wprintf(L"%lld\t%ls\t%hs\n", v.id, timeStr.c_str(), v.sha256.c_str());
-    }
-}

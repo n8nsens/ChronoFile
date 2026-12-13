@@ -10,7 +10,7 @@ namespace ChronoFile {
         constexpr int STATUSBAR_HEIGHT = 22;
         constexpr int HEADER_HEIGHT = 40;
 
-        constexpr int SIDEBAR_WIDTH = 320;
+        constexpr int SIDEBAR_WIDTH = 298;
 
         constexpr int BUTTON_WIDTH = 140;
         constexpr int BUTTON_HEIGHT = 30;
@@ -23,5 +23,5 @@ namespace ChronoFile {
         constexpr int FONT_SIZE_NORMAL = 9;
         constexpr const wchar_t* FONT_FAMILY = L"Segoe UI";
 
-    } // namespace Layout
-} // namespace ChronoFile
+    }
+}

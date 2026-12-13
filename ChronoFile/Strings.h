@@ -26,7 +26,6 @@ namespace ChronoFile {
         constexpr const wchar_t* COL_VERSION_ACTIONS = L"Действия";
 
         constexpr const wchar_t* STATUS_READY = L"Готово";
-        constexpr const wchar_t* MSG_EMPTY_STATE = L"Выберите папку слева, чтобы увидеть файлы";
 
         constexpr const wchar_t* WELCOME_TEXT =
             L"ChronoFile — версионирование файлов\r\n\r\n"
@@ -57,5 +56,5 @@ namespace ChronoFile {
         constexpr const wchar_t* STUB_ADD_FOLDER = L"Добавление папки (заглушка)\n\nЗдесь будет диалог выбора папки.";
         constexpr const wchar_t* STUB_SETTINGS = L"Настройки (заглушка)\n\n• Путь к хранилищу\n• Лимиты версий\n• Исключения";
 
-    } // namespace Strings
-} // namespace ChronoFile
+    }
+}

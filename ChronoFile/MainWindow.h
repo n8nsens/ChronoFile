@@ -11,7 +11,6 @@
 
 class Storage;
 
-// UI-структуры (отдельные от Db*)
 struct UiFolderInfo {
     int64_t id = 0;
     std::wstring path;
@@ -30,8 +29,8 @@ struct UiFileInfo {
 };
 
 struct UiVersionInfo {
-    int64_t id = 0;       // DB version id
-    int number = 0;       // порядковый номер для UI
+    int64_t id = 0;
+    int number = 0;
     std::wstring date;
     std::wstring size;
     std::wstring hash;
@@ -60,9 +59,7 @@ private:
     bool m_exitRequested = false;
     bool m_trayAdded = false;
 
-
     HWND m_hBtnAddFolder = nullptr;
-    HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
     HWND m_hBtnRefresh = nullptr;
     HWND m_hBtnUnwatch = nullptr;
@@ -70,7 +67,6 @@ private:
     HWND m_hBtnFileHistory = nullptr;
     HWND m_hBtnFileOpen = nullptr;
     HWND m_hBtnFileRemove = nullptr;
-    HWND m_hBtnFileCompare = nullptr;
     HWND m_hBtnRestore = nullptr;
 
     HWND m_hSidebar = nullptr;
@@ -78,7 +74,7 @@ private:
     HWND m_hWelcome = nullptr;
     HWND m_hListFiles = nullptr;
     HWND m_hListHistory = nullptr;
-    HWND m_hDiffPanel = nullptr;   // RichEdit — цветной diff
+    HWND m_hDiffPanel = nullptr;
     HWND m_hStatusBar = nullptr;
 
     HWND m_hSepUnderToolbar = nullptr;
@@ -134,7 +130,6 @@ private:
     void OnFileOpenClicked();
     void OnFileRemoveClicked();
     void OnUnwatchFolder();
-    void OnFileCompareClicked();
     void OnVersionSelected(int index);
     void OnRestoreClicked();
     void OnAddFolder();
@@ -151,7 +146,6 @@ private:
 
     void ShowTextDiff(int64_t versionIdA, int64_t versionIdB);
     std::vector<std::wstring> ReadTextFileLines(const std::wstring& path);
-    void SetDiffRichText(const std::wstring& plainFallback);
     void AppendDiffLine(const std::wstring& line, COLORREF color);
 
     LRESULT OnCtlColorStatic(WPARAM wParam, LPARAM lParam);

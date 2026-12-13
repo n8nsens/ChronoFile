@@ -172,7 +172,7 @@ namespace OfficeParser {
                     if (cgt == std::string::npos) break;
                     size_t ce = xml.find("</w:tc>", cgt);
                     if (ce == std::string::npos) break;
-                    OfficeTableCell cell;
+                    OfficeCell cell;
                     cell.text = ParagraphText(xml, cgt, ce);
                     row.cells.push_back(cell);
                     q = ce + 7;
@@ -360,7 +360,7 @@ namespace OfficeParser {
                 }
 
                 if (!ref.empty()) {
-                    OfficeCellRef cell;
+                    OfficeSpreadsheetCell cell;
                     cell.addr = Utils::Utf8ToWString(ref);
                     cell.value = value;
                     doc.cells.push_back(cell);
@@ -368,7 +368,7 @@ namespace OfficeParser {
                 p = ce + 4;
             }
             std::sort(doc.cells.begin(), doc.cells.end(),
-                [](const OfficeCellRef& a, const OfficeCellRef& b) { return a.addr < b.addr; });
+                [](const OfficeSpreadsheetCell& a, const OfficeSpreadsheetCell& b) { return a.addr < b.addr; });
         }
 
         OfficeDocument ParseDocx(const std::wstring& path) {
@@ -423,7 +423,7 @@ namespace OfficeParser {
             return doc;
         }
 
-    } // namespace
+    }
 
     bool IsOfficePath(const std::wstring& path) {
         std::wstring e = ToLowerExt(path);
@@ -437,4 +437,4 @@ namespace OfficeParser {
         return {};
     }
 
-} // namespace OfficeParser
+}

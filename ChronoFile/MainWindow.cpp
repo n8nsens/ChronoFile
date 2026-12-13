@@ -3,7 +3,6 @@
 #include "Strings.h"
 #include "Layout.h"
 #include "Constants.h"
-#include "Colors.h"
 #include "Utils.h"
 #include "MyersDiff.h"
 #include "TextExtractor.h"
@@ -120,8 +119,8 @@ void MainWindow::RunMessageLoop() {
 }
 
 void MainWindow::CreateControls(HWND hwnd) {
-    // ChronoUI_20261209 — маркер актуальной версии UI
-    // Rich Edit 4.1 для цветного diff
+
+
     LoadLibraryW(L"Msftedit.dll");
 
     const int btnW = ChronoFile::Layout::BUTTON_WIDTH;
@@ -159,7 +158,6 @@ void MainWindow::CreateControls(HWND hwnd) {
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAbout, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    m_hBtnSettings = nullptr;
 
     m_hBtnBack = CreateWindowExW(0, L"BUTTON", L"← Назад",
         WS_CHILD | BS_PUSHBUTTON,
@@ -189,7 +187,6 @@ void MainWindow::CreateControls(HWND hwnd) {
     SendMessageW(m_hBtnFileRemove, WM_SETFONT, (WPARAM)m_hFont, TRUE);
     EnableWindow(m_hBtnFileRemove, FALSE);
 
-    m_hBtnFileCompare = nullptr;
 
     m_hBtnRestore = CreateWindowExW(0, L"BUTTON", L"Восстановить",
         WS_CHILD | BS_PUSHBUTTON, 0, 0, 110, btnH,
@@ -275,14 +272,14 @@ void MainWindow::CreateControls(HWND hwnd) {
         ListView_InsertColumn(m_hListHistory, 3, &col);
     }
 
-    // Diff: RichEdit (цветные строки)
+
     m_hDiffPanel = CreateWindowExW(
         WS_EX_CLIENTEDGE, MSFTEDIT_CLASS, L"",
         WS_CHILD | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | ES_AUTOHSCROLL,
         0, 0, 0, 0, hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_DIFF_PANEL,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hDiffPanel, WM_SETFONT, (WPARAM)m_hFontMono, TRUE);
-    // фон
+
     SendMessageW(m_hDiffPanel, EM_SETBKGNDCOLOR, 0, (LPARAM)RGB(255, 255, 255));
 
     m_hStatusBar = CreateWindowExW(0, L"STATIC", L"Готово",
@@ -293,7 +290,7 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     ReloadFoldersFromDb();
     PopulateFolderList();
-    // Стартуем мониторы для уже известных папок (без перезапуска)
+
     for (const auto& f : m_folders) {
         StartMonitorForFolder(f.path);
     }
@@ -323,9 +320,9 @@ void MainWindow::LayoutControls(int width, int height) {
     if (m_hSidebar)
         hdwp = DeferWindowPos(hdwp, m_hSidebar, nullptr, 0, toolbarH + 1, sidebarW, middleH, SWP_NOZORDER);
 
-    // Подогнать ширины колонок сайдбара под ширину панели (без обрезки даты)
+
     if (m_hSidebar) {
-        // вычитаем рамку и возможный скролл
+
         RECT src = {};
         GetClientRect(m_hSidebar, &src);
         int inner = src.right - src.left;
@@ -464,7 +461,7 @@ void MainWindow::UpdateFileActionButtons(bool enable) {
 
 void MainWindow::UpdateStatus(const std::wstring& text) {
     (void)text;
-    // Статусбар намеренно не показываем служебные счётчики
+
     if (m_hStatusBar) SetWindowTextW(m_hStatusBar, L"");
 }
 
@@ -491,7 +488,7 @@ void MainWindow::PopulateFolderList() {
         LVITEMW item = {};
         item.mask = LVIF_TEXT;
         item.iItem = (int)i;
-        // показываем только имя папки
+
         std::wstring name = Utils::GetFileName(m_folders[i].path);
         if (name.empty()) name = m_folders[i].path;
         item.pszText = (LPWSTR)name.c_str();
@@ -556,7 +553,7 @@ void MainWindow::LoadVersionsForFile(int64_t fileId) {
     for (size_t i = 0; i < versions.size(); ++i) {
         UiVersionInfo ui;
         ui.id = versions[i].id;
-        ui.number = num - (int)i; // новее = больший номер
+        ui.number = num - (int)i;
         ui.date = Utils::UnixToTimestamp(versions[i].created_at);
         ui.hash = Utils::Utf8ToWString(versions[i].sha256);
         if (ui.hash.size() > 12) ui.hash = ui.hash.substr(0, 12) + L"…";
@@ -701,34 +698,13 @@ void MainWindow::OnUnwatchFolder() {
 }
 
 
-void MainWindow::OnFileCompareClicked() {
-    if (m_selectedFileIndex < 0) return;
-    int64_t fileId = m_currentFiles[m_selectedFileIndex].id;
-    LoadVersionsForFile(fileId);
-
-    if (m_currentVersions.size() < 2) {
-        MessageBoxW(m_hwnd, L"Недостаточно версий для сравнения (нужно минимум 2).",
-            L"ChronoFile", MB_OK | MB_ICONWARNING);
-        return;
-    }
-
-    // Сравниваем две последние версии
-    ShowTextDiff(m_currentVersions[1].id, m_currentVersions[0].id);
-
-    std::wstring title = L"Сравнение: " + m_selectedFileName + L" (v" +
-        std::to_wstring(m_currentVersions[0].number) + L" ↔ v" +
-        std::to_wstring(m_currentVersions[1].number) + L")";
-    UpdateHeader(title, true);
-    UpdateStatus(L"Режим сравнения версий");
-}
-
 void MainWindow::OnVersionSelected(int index) {
     if (index < 0 || index >= (int)m_currentVersions.size()) return;
     m_selectedVersionIndex = index;
     if (m_hBtnRestore) EnableWindow(m_hBtnRestore, TRUE);
     if (m_hBtnFileOpen) EnableWindow(m_hBtnFileOpen, TRUE);
 
-    // Двойной клик — сравнение с предыдущей
+
     if (index + 1 < (int)m_currentVersions.size()) {
         ShowTextDiff(m_currentVersions[index + 1].id, m_currentVersions[index].id);
         std::wstring title = L"Сравнение: v" + std::to_wstring(m_currentVersions[index].number) +
@@ -737,7 +713,7 @@ void MainWindow::OnVersionSelected(int index) {
         UpdateStatus(L"Режим сравнения версий");
     }
     else {
-        // Только одна версия / самая старая — показываем содержимое
+
         ShowTextDiff(m_currentVersions[index].id, m_currentVersions[index].id);
         UpdateHeader(L"Версия v" + std::to_wstring(m_currentVersions[index].number), true);
     }
@@ -766,7 +742,7 @@ void MainWindow::OnAddFolder() {
     std::wstring path = Utils::BrowseForFolder(m_hwnd, L"Выберите папку для отслеживания");
     if (path.empty() || !m_db) return;
 
-    // уже есть?
+
     for (const auto& f : m_folders) {
         if (_wcsicmp(f.path.c_str(), path.c_str()) == 0) {
             MessageBoxW(m_hwnd, L"Эта папка уже отслеживается.", L"ChronoFile", MB_OK | MB_ICONINFORMATION);
@@ -785,7 +761,7 @@ void MainWindow::OnAddFolder() {
 }
 
 void MainWindow::OnRefresh() {
-    // Обновить данные из БД и перерисовать текущий вид
+
     int savedFolder = m_selectedFolderIndex;
     int savedFile = m_selectedFileIndex;
     std::wstring savedFileName = m_selectedFileName;
@@ -795,7 +771,7 @@ void MainWindow::OnRefresh() {
     PopulateFolderList();
 
     if (savedFolder >= 0 && savedFolder < (int)m_folders.size()) {
-        // восстановить выбор папки
+
         ListView_SetItemState(m_hSidebar, savedFolder, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
         LoadFilesForFolder(savedFolder);
         PopulateFilesList();
@@ -805,7 +781,7 @@ void MainWindow::OnRefresh() {
             UpdateHeader(L"Файлы: " + m_folders[savedFolder].path, false);
         }
         else if (view == ContentView::History || view == ContentView::Diff) {
-            // найти файл снова
+
             int fileIdx = -1;
             for (size_t i = 0; i < m_currentFiles.size(); ++i) {
                 if (m_currentFiles[i].name == savedFileName) {
@@ -917,9 +893,6 @@ void MainWindow::EnableBackgroundAutostart() {
     }
 }
 
-
-
-
 void MainWindow::GoBack() {
     if (m_currentView == ContentView::Diff) {
         ShowView(ContentView::History);
@@ -944,15 +917,6 @@ void MainWindow::OnCommand(int id) {
         break;
     case ChronoFile::Const::ID_BTN_UNWATCH:
         OnUnwatchFolder();
-        break;
-    case ChronoFile::Const::ID_BTN_SETTINGS:
-        MessageBoxW(m_hwnd,
-            L"Настройки (базовая версия)\n\n"
-            L"• Debounce: 2 сек\n"
-            L"• Хранилище: storage/hot\n"
-            L"• Дедупликация: SHA-256\n"
-            L"• Сжатие Hot/Warm/Cold — в разработке",
-            L"Настройки", MB_OK | MB_ICONINFORMATION);
         break;
     case ChronoFile::Const::ID_BTN_ABOUT:
         MessageBoxW(m_hwnd, ChronoFile::Strings::ABOUT_TEXT,
@@ -1047,7 +1011,6 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
     const COLORREF colEqual = RGB(40, 40, 40);
     const COLORREF colDelete = RGB(180, 30, 30);
     const COLORREF colInsert = RGB(20, 120, 40);
-    const COLORREF colModify = RGB(160, 100, 0);
     const COLORREF colMeta = RGB(100, 100, 110);
 
     std::vector<std::wstring> linesA;
@@ -1141,7 +1104,7 @@ done:
     SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
     InvalidateRect(m_hDiffPanel, nullptr, TRUE);
 
-    // курсор в начало
+
     CHARRANGE top = { 0, 0 };
     SendMessageW(m_hDiffPanel, EM_EXSETSEL, 0, (LPARAM)&top);
     SendMessageW(m_hDiffPanel, EM_SCROLLCARET, 0, 0);

@@ -36,4 +36,4 @@ namespace ChronoFile {
         );
     };
 
-} // namespace ChronoFile
+}

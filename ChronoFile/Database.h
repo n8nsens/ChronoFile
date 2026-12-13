@@ -3,11 +3,10 @@
 #include <vector>
 #include <cstdint>
 
-// Общие структуры данных (используются и UI, и Storage)
 struct VersionInfo {
     int64_t id = 0;
     std::string sha256;
-    int64_t created_at = 0; // Unix timestamp
+    int64_t created_at = 0;
 };
 
 struct WatchFolder {
@@ -16,7 +15,6 @@ struct WatchFolder {
     int64_t addedAt = 0;
 };
 
-// Информация о файле для списка в папке
 struct DbFileInfo {
     int64_t id = 0;
     std::wstring path;
@@ -32,12 +30,12 @@ public:
 
     void Init();
 
-    // Файлы
+
     int64_t GetOrCreateFileId(const std::wstring& path, int64_t folderId = -1);
     int64_t GetFileId(const std::wstring& path);
     void SetFileFolder(int64_t fileId, int64_t folderId);
 
-    // Версии и блобы
+
     void SaveVersion(int64_t fileId, const std::string& sha256, int64_t size, int64_t timestamp);
     std::vector<VersionInfo> GetVersions(int64_t fileId);
 
@@ -51,7 +49,7 @@ public:
     BlobInfo GetVersionInfo(int64_t versionId);
     int64_t GetBlobSize(const std::string& sha256);
 
-    // Папки наблюдения
+
     void AddWatchFolder(const std::wstring& path);
     void RemoveWatchFolder(int64_t folderId);
     bool UnwatchFolderCascade(int64_t folderId);
@@ -59,7 +57,7 @@ public:
     std::vector<DbFileInfo> GetFilesInFolder(int64_t folderId);
     bool DeleteFileRecord(int64_t fileId);
 
-    // Статистика
+
     int GetFileCountInFolder(int64_t folderId);
     int64_t GetLastChangeInFolder(int64_t folderId);
 
