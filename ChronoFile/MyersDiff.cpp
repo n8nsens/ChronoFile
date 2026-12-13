@@ -84,7 +84,7 @@ namespace ChronoFile {
         V[offset + 1] = 0;
 
         int finalD = -1;
-        for (int d = 0; d <= MAX; ++d) {
+        for (int d = 0; d <= (MAX) && d <= MAX_EDIT_DISTANCE; ++d) {
             for (int k = -d; k <= d; k += 2) {
                 int x;
                 if (k == -d || (k != d && V[offset + k - 1] < V[offset + k + 1])) {
@@ -114,7 +114,7 @@ namespace ChronoFile {
         }
 
         if (finalD < 0) {
-            return { Result::Status::OK, {}, L"Внутренняя ошибка алгоритма" };
+            return { Result::Status::TOO_LARGE, {}, L"Слишком много изменений для сравнения" };
         }
 
         // Backtrack: восстанавливаем последовательность правок с конца

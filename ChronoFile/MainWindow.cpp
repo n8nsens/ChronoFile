@@ -948,7 +948,7 @@ void MainWindow::OnCommand(int id) {
     case ChronoFile::Const::ID_BTN_SETTINGS:
         MessageBoxW(m_hwnd,
             L"Настройки (базовая версия)\n\n"
-            L"• Debounce: 5 сек\n"
+            L"• Debounce: 2 сек\n"
             L"• Хранилище: storage/hot\n"
             L"• Дедупликация: SHA-256\n"
             L"• Сжатие Hot/Warm/Cold — в разработке",
@@ -1196,19 +1196,21 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 
     case WM_NOTIFY: {
         NMHDR* hdr = (NMHDR*)lParam;
-        if (hdr && (hdr->code == HDN_BEGINTRACKW || hdr->code == HDN_BEGINTRACKA ||
-            hdr->code == HDN_DIVIDERDBLCLICKW || hdr->code == HDN_DIVIDERDBLCLICKA)) {
+        if (!hdr) return 0;
+
+        if (hdr->code == HDN_BEGINTRACKW || hdr->code == HDN_BEGINTRACKA ||
+            hdr->code == HDN_DIVIDERDBLCLICKW || hdr->code == HDN_DIVIDERDBLCLICKA) {
             HWND hHdr = ListView_GetHeader(self->m_hSidebar);
-            if (hdr->hwndFrom == hHdr)
+            if (hHdr && hdr->hwndFrom == hHdr)
                 return TRUE;
         }
 
         if (hdr->idFrom == ChronoFile::Const::ID_LIST_FOLDERS) {
             if (hdr->code == NM_CLICK || hdr->code == LVN_ITEMCHANGED) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if (hdr->code == NM_CLICK && lv->iItem >= 0)
+                if (lv && hdr->code == NM_CLICK && lv->iItem >= 0)
                     self->OnFolderSelected(lv->iItem);
-                else if (hdr->code == LVN_ITEMCHANGED &&
+                else if (lv && hdr->code == LVN_ITEMCHANGED &&
                     (lv->uNewState & LVIS_SELECTED) && lv->iItem >= 0)
                     self->OnFolderSelected(lv->iItem);
             }
@@ -1217,15 +1219,15 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (hdr->idFrom == ChronoFile::Const::ID_LIST_FILES) {
             if (hdr->code == NM_CLICK || hdr->code == LVN_ITEMCHANGED) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if (hdr->code == NM_CLICK && lv->iItem >= 0)
+                if (lv && hdr->code == NM_CLICK && lv->iItem >= 0)
                     self->OnFileSelected(lv->iItem);
-                else if (hdr->code == LVN_ITEMCHANGED &&
+                else if (lv && hdr->code == LVN_ITEMCHANGED &&
                     (lv->uNewState & LVIS_SELECTED) && lv->iItem >= 0)
                     self->OnFileSelected(lv->iItem);
             }
             if (hdr->code == NM_DBLCLK) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if (lv->iItem >= 0) {
+                if (lv && lv->iItem >= 0) {
                     self->OnFileSelected(lv->iItem);
                     self->OnFileHistoryClicked();
                 }
@@ -1235,7 +1237,7 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (hdr->idFrom == ChronoFile::Const::ID_LIST_HISTORY) {
             if (hdr->code == LVN_ITEMCHANGED || hdr->code == NM_CLICK) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if (lv->iItem >= 0) {
+                if (lv && lv->iItem >= 0) {
                     if (hdr->code == NM_CLICK || (lv->uNewState & LVIS_SELECTED)) {
                         self->m_selectedVersionIndex = lv->iItem;
                         if (self->m_hBtnRestore) EnableWindow(self->m_hBtnRestore, TRUE);
@@ -1245,7 +1247,7 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             }
             if (hdr->code == NM_DBLCLK) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if (lv->iItem >= 0)
+                if (lv && lv->iItem >= 0)
                     self->OnVersionSelected(lv->iItem);
             }
         }

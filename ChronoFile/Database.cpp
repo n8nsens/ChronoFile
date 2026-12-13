@@ -4,6 +4,38 @@
 #include <stdexcept>
 #include <chrono>
 
+#include <cstdio>
+
+namespace {
+    void LogSql(void* db, const char* ctx) {
+        if (!db) return;
+        const char* msg = sqlite3_errmsg((sqlite3*)db);
+        if (msg) std::fprintf(stderr, "[SQL] %s: %s\n", ctx, msg);
+    }
+
+    bool Prepare(void* db, const char* sql, sqlite3_stmt** stmt) {
+        *stmt = nullptr;
+        int rc = sqlite3_prepare_v2((sqlite3*)db, sql, -1, stmt, nullptr);
+        if (rc != SQLITE_OK) {
+            LogSql(db, sql);
+            *stmt = nullptr;
+            return false;
+        }
+        return true;
+    }
+
+    bool StepDone(void* db, sqlite3_stmt* stmt, const char* ctx) {
+        if (!stmt) return false;
+        int rc = sqlite3_step(stmt);
+        if (rc != SQLITE_DONE && rc != SQLITE_ROW) {
+            LogSql(db, ctx);
+            return false;
+        }
+        return true;
+    }
+} // namespace
+
+
 Database::Database(const std::wstring& dbPath) : m_db(nullptr) {
     std::string utf8Path = Utils::WStringToUtf8(dbPath);
 
@@ -108,7 +140,7 @@ int64_t Database::GetOrCreateFileId(const std::wstring& path, int64_t folderId) 
     sqlite3_stmt* stmt = nullptr;
 
     const char* selectSql = "SELECT id FROM files WHERE path = ?;";
-    sqlite3_prepare_v2((sqlite3*)m_db, selectSql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, selectSql, &stmt)) return -1;
     sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
 
     int64_t fileId = -1;
@@ -120,13 +152,13 @@ int64_t Database::GetOrCreateFileId(const std::wstring& path, int64_t folderId) 
     if (fileId == -1) {
         if (folderId >= 0) {
             const char* insertSql = "INSERT INTO files (path, folder_id) VALUES (?, ?);";
-            sqlite3_prepare_v2((sqlite3*)m_db, insertSql, -1, &stmt, nullptr);
+            if (!Prepare(m_db, insertSql, &stmt)) return -1;
             sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
             sqlite3_bind_int64(stmt, 2, folderId);
         }
         else {
             const char* insertSql = "INSERT INTO files (path) VALUES (?);";
-            sqlite3_prepare_v2((sqlite3*)m_db, insertSql, -1, &stmt, nullptr);
+            if (!Prepare(m_db, insertSql, &stmt)) return -1;
             sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
         }
         sqlite3_step(stmt);
@@ -143,7 +175,7 @@ int64_t Database::GetOrCreateFileId(const std::wstring& path, int64_t folderId) 
 void Database::SetFileFolder(int64_t fileId, int64_t folderId) {
     sqlite3_stmt* stmt = nullptr;
     const char* sql = "UPDATE files SET folder_id = ? WHERE id = ? AND (folder_id IS NULL OR folder_id != ?);";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return;
     sqlite3_bind_int64(stmt, 1, folderId);
     sqlite3_bind_int64(stmt, 2, fileId);
     sqlite3_bind_int64(stmt, 3, folderId);
@@ -152,141 +184,87 @@ void Database::SetFileFolder(int64_t fileId, int64_t folderId) {
 }
 
 void Database::SaveVersion(int64_t fileId, const std::string& sha256, int64_t size, int64_t timestamp) {
+    if (fileId < 0 || sha256.empty()) return;
     sqlite3_stmt* stmt = nullptr;
 
     ExecSQL("BEGIN TRANSACTION;");
 
-    try {
-        // Проверяем последнюю версию — не сохраняем дубликат по хэшу
-        const char* lastVerSql =
-            "SELECT blob_sha256 FROM versions WHERE file_id = ? ORDER BY created_at DESC LIMIT 1;";
-        sqlite3_prepare_v2((sqlite3*)m_db, lastVerSql, -1, &stmt, nullptr);
-        sqlite3_bind_int64(stmt, 1, fileId);
-        if (sqlite3_step(stmt) == SQLITE_ROW) {
-            const char* lastHash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-            if (lastHash && sha256 == lastHash) {
-                sqlite3_finalize(stmt);
-                ExecSQL("COMMIT;");
-                return; // хэш не изменился — версия не нужна
-            }
-        }
-        sqlite3_finalize(stmt);
-
-        // Блоб
-        const char* checkBlobSql = "SELECT ref_count FROM blobs WHERE sha256 = ?;";
-        sqlite3_prepare_v2((sqlite3*)m_db, checkBlobSql, -1, &stmt, nullptr);
-        sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
-
-        bool blobExists = (sqlite3_step(stmt) == SQLITE_ROW);
-        sqlite3_finalize(stmt);
-
-        if (blobExists) {
-            const char* updateBlobSql = "UPDATE blobs SET ref_count = ref_count + 1 WHERE sha256 = ?;";
-            sqlite3_prepare_v2((sqlite3*)m_db, updateBlobSql, -1, &stmt, nullptr);
-            sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
-        }
-        else {
-            const char* insertBlobSql = "INSERT INTO blobs (sha256, size, ref_count) VALUES (?, ?, 1);";
-            sqlite3_prepare_v2((sqlite3*)m_db, insertBlobSql, -1, &stmt, nullptr);
-            sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_bind_int64(stmt, 2, size);
-        }
-        sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-
-        // Версия
-        const char* insertVersionSql =
-            "INSERT INTO versions (file_id, blob_sha256, created_at) VALUES (?, ?, ?);";
-        sqlite3_prepare_v2((sqlite3*)m_db, insertVersionSql, -1, &stmt, nullptr);
-        sqlite3_bind_int64(stmt, 1, fileId);
-        sqlite3_bind_text(stmt, 2, sha256.c_str(), -1, SQLITE_TRANSIENT);
-        sqlite3_bind_int64(stmt, 3, timestamp);
-        sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-
-        ExecSQL("COMMIT;");
-    }
-    catch (...) {
+    const char* lastVerSql =
+        "SELECT blob_sha256 FROM versions WHERE file_id = ? ORDER BY created_at DESC LIMIT 1;";
+    if (!Prepare(m_db, lastVerSql, &stmt)) {
         ExecSQL("ROLLBACK;");
-        throw;
+        return;
     }
-}
-
-std::vector<VersionInfo> Database::GetVersions(int64_t fileId) {
-    std::vector<VersionInfo> versions;
-    sqlite3_stmt* stmt = nullptr;
-
-    const char* sql =
-        "SELECT id, blob_sha256, created_at FROM versions WHERE file_id = ? ORDER BY created_at DESC;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
     sqlite3_bind_int64(stmt, 1, fileId);
-
-    while (sqlite3_step(stmt) == SQLITE_ROW) {
-        VersionInfo v;
-        v.id = sqlite3_column_int64(stmt, 0);
-        const char* hash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-        v.sha256 = hash ? hash : "";
-        v.created_at = sqlite3_column_int64(stmt, 2);
-        versions.push_back(v);
-    }
-    sqlite3_finalize(stmt);
-    return versions;
-}
-
-Database::BlobInfo Database::GetVersionInfo(int64_t versionId) {
-    BlobInfo info;
-    sqlite3_stmt* stmt = nullptr;
-
-    const char* sql =
-        "SELECT v.blob_sha256, f.path, v.created_at, b.size "
-        "FROM versions v "
-        "JOIN files f ON v.file_id = f.id "
-        "LEFT JOIN blobs b ON v.blob_sha256 = b.sha256 "
-        "WHERE v.id = ?;";
-
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
-    sqlite3_bind_int64(stmt, 1, versionId);
-
     if (sqlite3_step(stmt) == SQLITE_ROW) {
-        const char* hash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-        const char* path = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
-        info.sha256 = hash ? hash : "";
-        info.filePath = path ? path : "";
-        info.created_at = sqlite3_column_int64(stmt, 2);
-        info.size = sqlite3_column_int64(stmt, 3);
+        const char* lastHash = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        if (lastHash && sha256 == lastHash) {
+            sqlite3_finalize(stmt);
+            ExecSQL("COMMIT;");
+            return;
+        }
     }
     sqlite3_finalize(stmt);
-    return info;
-}
+    stmt = nullptr;
 
-int64_t Database::GetBlobSize(const std::string& sha256) {
-    sqlite3_stmt* stmt = nullptr;
-    const char* sql = "SELECT size FROM blobs WHERE sha256 = ?;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    const char* checkBlobSql = "SELECT ref_count FROM blobs WHERE sha256 = ?;";
+    if (!Prepare(m_db, checkBlobSql, &stmt)) {
+        ExecSQL("ROLLBACK;");
+        return;
+    }
     sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
+    bool blobExists = (sqlite3_step(stmt) == SQLITE_ROW);
+    sqlite3_finalize(stmt);
+    stmt = nullptr;
 
-    int64_t size = 0;
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        size = sqlite3_column_int64(stmt, 0);
+    if (blobExists) {
+        const char* updateBlobSql = "UPDATE blobs SET ref_count = ref_count + 1 WHERE sha256 = ?;";
+        if (!Prepare(m_db, updateBlobSql, &stmt)) {
+            ExecSQL("ROLLBACK;");
+            return;
+        }
+        sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
+        if (!StepDone(m_db, stmt, "update blob ref")) {
+            sqlite3_finalize(stmt);
+            ExecSQL("ROLLBACK;");
+            return;
+        }
+        sqlite3_finalize(stmt);
+    }
+    else {
+        const char* insertBlobSql = "INSERT INTO blobs (sha256, size, ref_count) VALUES (?, ?, 1);";
+        if (!Prepare(m_db, insertBlobSql, &stmt)) {
+            ExecSQL("ROLLBACK;");
+            return;
+        }
+        sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(stmt, 2, size);
+        if (!StepDone(m_db, stmt, "insert blob")) {
+            sqlite3_finalize(stmt);
+            ExecSQL("ROLLBACK;");
+            return;
+        }
+        sqlite3_finalize(stmt);
+    }
+    stmt = nullptr;
+
+    const char* insertVersionSql =
+        "INSERT INTO versions (file_id, blob_sha256, created_at) VALUES (?, ?, ?);";
+    if (!Prepare(m_db, insertVersionSql, &stmt)) {
+        ExecSQL("ROLLBACK;");
+        return;
+    }
+    sqlite3_bind_int64(stmt, 1, fileId);
+    sqlite3_bind_text(stmt, 2, sha256.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_int64(stmt, 3, timestamp);
+    if (!StepDone(m_db, stmt, "insert version")) {
+        sqlite3_finalize(stmt);
+        ExecSQL("ROLLBACK;");
+        return;
     }
     sqlite3_finalize(stmt);
-    return size;
-}
 
-int64_t Database::GetFileId(const std::wstring& path) {
-    std::string utf8Path = Utils::WStringToUtf8(path);
-    sqlite3_stmt* stmt = nullptr;
-    const char* sql = "SELECT id FROM files WHERE path = ?;";
-
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
-    sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
-
-    int64_t fileId = -1;
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        fileId = sqlite3_column_int64(stmt, 0);
-    }
-    sqlite3_finalize(stmt);
-    return fileId;
+    ExecSQL("COMMIT;");
 }
 
 void Database::AddWatchFolder(const std::wstring& path) {
@@ -297,7 +275,7 @@ void Database::AddWatchFolder(const std::wstring& path) {
 
     sqlite3_stmt* stmt = nullptr;
     const char* sql = "INSERT OR IGNORE INTO watch_folders (path, added_at) VALUES (?, ?);";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return;
     sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_int64(stmt, 2, timestamp);
     sqlite3_step(stmt);
@@ -307,7 +285,7 @@ void Database::AddWatchFolder(const std::wstring& path) {
 void Database::RemoveWatchFolder(int64_t folderId) {
     sqlite3_stmt* stmt = nullptr;
     const char* sql = "DELETE FROM watch_folders WHERE id = ?;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return;
     sqlite3_bind_int64(stmt, 1, folderId);
     sqlite3_step(stmt);
     sqlite3_finalize(stmt);
@@ -317,7 +295,7 @@ std::vector<WatchFolder> Database::GetAllWatchFolders() {
     std::vector<WatchFolder> folders;
     sqlite3_stmt* stmt = nullptr;
     const char* sql = "SELECT id, path, added_at FROM watch_folders ORDER BY added_at DESC;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return {};
 
     while (sqlite3_step(stmt) == SQLITE_ROW) {
         WatchFolder folder;
@@ -344,7 +322,7 @@ std::vector<DbFileInfo> Database::GetFilesInFolder(int64_t folderId) {
         "WHERE f.folder_id = ? "
         "GROUP BY f.id "
         "ORDER BY f.path;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return {};
     sqlite3_bind_int64(stmt, 1, folderId);
 
     while (sqlite3_step(stmt) == SQLITE_ROW) {
@@ -364,7 +342,7 @@ std::vector<DbFileInfo> Database::GetFilesInFolder(int64_t folderId) {
 int Database::GetFileCountInFolder(int64_t folderId) {
     sqlite3_stmt* stmt = nullptr;
     const char* sql = "SELECT COUNT(*) FROM files WHERE folder_id = ?;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return 0;
     sqlite3_bind_int64(stmt, 1, folderId);
     int count = 0;
     if (sqlite3_step(stmt) == SQLITE_ROW)
@@ -378,7 +356,7 @@ int64_t Database::GetLastChangeInFolder(int64_t folderId) {
     const char* sql =
         "SELECT MAX(v.created_at) FROM versions v "
         "JOIN files f ON v.file_id = f.id WHERE f.folder_id = ?;";
-    sqlite3_prepare_v2((sqlite3*)m_db, sql, -1, &stmt, nullptr);
+    if (!Prepare(m_db, sql, &stmt)) return 0;
     sqlite3_bind_int64(stmt, 1, folderId);
     int64_t ts = 0;
     if (sqlite3_step(stmt) == SQLITE_ROW)
@@ -392,51 +370,67 @@ bool Database::DeleteFileRecord(int64_t fileId) {
     sqlite3_stmt* stmt = nullptr;
 
     ExecSQL("BEGIN TRANSACTION;");
-    try {
-        const char* sel = "SELECT blob_sha256 FROM versions WHERE file_id = ?;";
-        sqlite3_prepare_v2((sqlite3*)m_db, sel, -1, &stmt, nullptr);
-        sqlite3_bind_int64(stmt, 1, fileId);
-        std::vector<std::string> hashes;
-        while (sqlite3_step(stmt) == SQLITE_ROW) {
-            const char* h = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
-            if (h) hashes.push_back(h);
-        }
-        sqlite3_finalize(stmt);
 
-        const char* delV = "DELETE FROM versions WHERE file_id = ?;";
-        sqlite3_prepare_v2((sqlite3*)m_db, delV, -1, &stmt, nullptr);
-        sqlite3_bind_int64(stmt, 1, fileId);
-        sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-
-        const char* delF = "DELETE FROM files WHERE id = ?;";
-        sqlite3_prepare_v2((sqlite3*)m_db, delF, -1, &stmt, nullptr);
-        sqlite3_bind_int64(stmt, 1, fileId);
-        sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-
-        for (const auto& sha : hashes) {
-            const char* dec = "UPDATE blobs SET ref_count = ref_count - 1 WHERE sha256 = ?;";
-            sqlite3_prepare_v2((sqlite3*)m_db, dec, -1, &stmt, nullptr);
-            sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_step(stmt);
-            sqlite3_finalize(stmt);
-
-            const char* purge = "DELETE FROM blobs WHERE sha256 = ? AND ref_count <= 0;";
-            sqlite3_prepare_v2((sqlite3*)m_db, purge, -1, &stmt, nullptr);
-            sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
-            sqlite3_step(stmt);
-            sqlite3_finalize(stmt);
-        }
-
-        ExecSQL("COMMIT;");
-        return true;
-    }
-    catch (...) {
+    const char* sel = "SELECT blob_sha256 FROM versions WHERE file_id = ?;";
+    if (!Prepare(m_db, sel, &stmt)) {
         ExecSQL("ROLLBACK;");
         return false;
     }
+    sqlite3_bind_int64(stmt, 1, fileId);
+    std::vector<std::string> hashes;
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char* h = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        if (h) hashes.push_back(h);
+    }
+    sqlite3_finalize(stmt);
+    stmt = nullptr;
+
+    const char* delV = "DELETE FROM versions WHERE file_id = ?;";
+    if (!Prepare(m_db, delV, &stmt)) {
+        ExecSQL("ROLLBACK;");
+        return false;
+    }
+    sqlite3_bind_int64(stmt, 1, fileId);
+    sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    stmt = nullptr;
+
+    const char* delF = "DELETE FROM files WHERE id = ?;";
+    if (!Prepare(m_db, delF, &stmt)) {
+        ExecSQL("ROLLBACK;");
+        return false;
+    }
+    sqlite3_bind_int64(stmt, 1, fileId);
+    sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    stmt = nullptr;
+
+    for (const auto& sha : hashes) {
+        const char* dec = "UPDATE blobs SET ref_count = ref_count - 1 WHERE sha256 = ?;";
+        if (!Prepare(m_db, dec, &stmt)) {
+            ExecSQL("ROLLBACK;");
+            return false;
+        }
+        sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        stmt = nullptr;
+
+        const char* purge = "DELETE FROM blobs WHERE sha256 = ? AND ref_count <= 0;";
+        if (!Prepare(m_db, purge, &stmt)) {
+            ExecSQL("ROLLBACK;");
+            return false;
+        }
+        sqlite3_bind_text(stmt, 1, sha.c_str(), -1, SQLITE_TRANSIENT);
+        sqlite3_step(stmt);
+        sqlite3_finalize(stmt);
+        stmt = nullptr;
+    }
+
+    ExecSQL("COMMIT;");
+    return true;
 }
+
 
 bool Database::UnwatchFolderCascade(int64_t folderId) {
     if (folderId < 0) return false;
@@ -445,4 +439,75 @@ bool Database::UnwatchFolderCascade(int64_t folderId) {
         DeleteFileRecord(f.id);
     RemoveWatchFolder(folderId);
     return true;
+}
+
+int64_t Database::GetFileId(const std::wstring& path) {
+    std::string utf8Path = Utils::WStringToUtf8(path);
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = "SELECT id FROM files WHERE path = ?;";
+    if (!Prepare(m_db, sql, &stmt)) return -1;
+    sqlite3_bind_text(stmt, 1, utf8Path.c_str(), -1, SQLITE_TRANSIENT);
+    int64_t id = -1;
+    if (sqlite3_step(stmt) == SQLITE_ROW)
+        id = sqlite3_column_int64(stmt, 0);
+    sqlite3_finalize(stmt);
+    return id;
+}
+
+std::vector<VersionInfo> Database::GetVersions(int64_t fileId) {
+    std::vector<VersionInfo> versions;
+    if (fileId < 0) return versions;
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql =
+        "SELECT id, blob_sha256, created_at FROM versions "
+        "WHERE file_id = ? ORDER BY created_at DESC;";
+    if (!Prepare(m_db, sql, &stmt)) return versions;
+    sqlite3_bind_int64(stmt, 1, fileId);
+    while (sqlite3_step(stmt) == SQLITE_ROW) {
+        VersionInfo v;
+        v.id = sqlite3_column_int64(stmt, 0);
+        const char* sha = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        if (sha) v.sha256 = sha;
+        v.created_at = sqlite3_column_int64(stmt, 2);
+        versions.push_back(v);
+    }
+    sqlite3_finalize(stmt);
+    return versions;
+}
+
+Database::BlobInfo Database::GetVersionInfo(int64_t versionId) {
+    BlobInfo info;
+    if (versionId < 0) return info;
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql =
+        "SELECT v.blob_sha256, f.path, v.created_at, b.size "
+        "FROM versions v "
+        "JOIN files f ON v.file_id = f.id "
+        "LEFT JOIN blobs b ON v.blob_sha256 = b.sha256 "
+        "WHERE v.id = ?;";
+    if (!Prepare(m_db, sql, &stmt)) return info;
+    sqlite3_bind_int64(stmt, 1, versionId);
+    if (sqlite3_step(stmt) == SQLITE_ROW) {
+        const char* sha = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        if (sha) info.sha256 = sha;
+        const char* path = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
+        if (path) info.filePath = path;
+        info.created_at = sqlite3_column_int64(stmt, 2);
+        info.size = sqlite3_column_int64(stmt, 3);
+    }
+    sqlite3_finalize(stmt);
+    return info;
+}
+
+int64_t Database::GetBlobSize(const std::string& sha256) {
+    if (sha256.empty()) return 0;
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql = "SELECT size FROM blobs WHERE sha256 = ?;";
+    if (!Prepare(m_db, sql, &stmt)) return 0;
+    sqlite3_bind_text(stmt, 1, sha256.c_str(), -1, SQLITE_TRANSIENT);
+    int64_t size = 0;
+    if (sqlite3_step(stmt) == SQLITE_ROW)
+        size = sqlite3_column_int64(stmt, 0);
+    sqlite3_finalize(stmt);
+    return size;
 }

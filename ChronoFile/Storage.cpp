@@ -150,7 +150,10 @@ void Storage::ProcessPendingFiles() {
             std::wstring absPath = it->first;
             std::wstring hash = Hasher::ComputeSHA256(absPath);
 
-            if (!hash.empty()) {
+            if (hash.empty()) {
+                wprintf(L"[STORAGE] SHA256 failed: %ls\n", absPath.c_str());
+            }
+            else {
                 std::string hashUtf8 = Utils::WStringToUtf8(hash);
                 std::wstring destPath = GetBlobPath(hashUtf8);
                 bool blobExists = (GetFileAttributesW(destPath.c_str()) != INVALID_FILE_ATTRIBUTES);
