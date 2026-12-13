@@ -858,7 +858,6 @@ void MainWindow::StopAllMonitors() {
 }
 
 void MainWindow::AddTrayIcon() {
-    ZeroMemory(&m_nid, sizeof(m_nid));
     m_nid.cbSize = sizeof(NOTIFYICONDATAW);
     m_nid.hWnd = m_hwnd;
     m_nid.uID = 1;
@@ -876,12 +875,20 @@ void MainWindow::AddTrayIcon() {
         m_nid.hIcon = hIcon;
     }
     wcscpy_s(m_nid.szTip, L"ChronoFile — мониторинг папок");
-    Shell_NotifyIconW(NIM_ADD, &m_nid);
+    if (m_trayAdded) {
+        Shell_NotifyIconW(NIM_MODIFY, &m_nid);
+    }
+    else {
+        Shell_NotifyIconW(NIM_ADD, &m_nid);
+        m_trayAdded = true;
+    }
 }
 
 void MainWindow::RemoveTrayIcon() {
-    if (m_nid.hWnd)
+    if (m_trayAdded) {
         Shell_NotifyIconW(NIM_DELETE, &m_nid);
+        m_trayAdded = false;
+    }
     ZeroMemory(&m_nid, sizeof(m_nid));
 }
 

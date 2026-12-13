@@ -58,6 +58,7 @@ private:
     HWND m_hwnd = nullptr;
     NOTIFYICONDATAW m_nid = {};
     bool m_exitRequested = false;
+    bool m_trayAdded = false;
 
 
     HWND m_hBtnAddFolder = nullptr;
