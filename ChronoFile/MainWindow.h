@@ -59,14 +59,17 @@ private:
     HWND m_hBtnSettings = nullptr;
     HWND m_hBtnAbout = nullptr;
     HWND m_hBtnRefresh = nullptr;
+    HWND m_hBtnUnwatch = nullptr;
     HWND m_hBtnBack = nullptr;
     HWND m_hBtnFileHistory = nullptr;
     HWND m_hBtnFileOpen = nullptr;
+    HWND m_hBtnFileRemove = nullptr;
     HWND m_hBtnFileCompare = nullptr;
     HWND m_hBtnRestore = nullptr;
 
     HWND m_hSidebar = nullptr;
     HWND m_hLabelHeader = nullptr;
+    HWND m_hWelcome = nullptr;
     HWND m_hListFiles = nullptr;
     HWND m_hListHistory = nullptr;
     HWND m_hDiffPanel = nullptr;   // RichEdit — цветной diff
@@ -123,6 +126,8 @@ private:
     void OnFileSelected(int index);
     void OnFileHistoryClicked();
     void OnFileOpenClicked();
+    void OnFileRemoveClicked();
+    void OnUnwatchFolder();
     void OnFileCompareClicked();
     void OnVersionSelected(int index);
     void OnRestoreClicked();

@@ -13,6 +13,7 @@ namespace ChronoFile {
         constexpr int ID_BTN_SETTINGS = 1102;
         constexpr int ID_BTN_ABOUT = 1103;
         constexpr int ID_BTN_REFRESH = 1104;
+        constexpr int ID_BTN_UNWATCH = 1105;
 
         // Экраны контента
         constexpr int ID_LIST_FILES = 1201;

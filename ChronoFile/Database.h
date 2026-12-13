@@ -54,6 +54,7 @@ public:
     // Папки наблюдения
     void AddWatchFolder(const std::wstring& path);
     void RemoveWatchFolder(int64_t folderId);
+    bool UnwatchFolderCascade(int64_t folderId);
     std::vector<WatchFolder> GetAllWatchFolders();
     std::vector<DbFileInfo> GetFilesInFolder(int64_t folderId);
     bool DeleteFileRecord(int64_t fileId);

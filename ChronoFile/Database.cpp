@@ -437,3 +437,12 @@ bool Database::DeleteFileRecord(int64_t fileId) {
         return false;
     }
 }
+
+bool Database::UnwatchFolderCascade(int64_t folderId) {
+    if (folderId < 0) return false;
+    auto files = GetFilesInFolder(folderId);
+    for (const auto& f : files)
+        DeleteFileRecord(f.id);
+    RemoveWatchFolder(folderId);
+    return true;
+}

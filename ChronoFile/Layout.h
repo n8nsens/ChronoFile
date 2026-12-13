@@ -10,8 +10,7 @@ namespace ChronoFile {
         constexpr int STATUSBAR_HEIGHT = 22;
         constexpr int HEADER_HEIGHT = 40;
 
-        // Ширина сайдбара (колонки подгоняются под неё)
-        constexpr int SIDEBAR_WIDTH = 340;
+        constexpr int SIDEBAR_WIDTH = 320;
 
         constexpr int BUTTON_WIDTH = 140;
         constexpr int BUTTON_HEIGHT = 30;
