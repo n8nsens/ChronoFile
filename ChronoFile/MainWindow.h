@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <windows.h>
+#include <shellapi.h>
 #include <commctrl.h>
 #include <string>
 #include <vector>
@@ -50,10 +51,14 @@ public:
 
     HWND Create(HINSTANCE hInstance);
     void Show();
+    void MinimizeToTray();
     void RunMessageLoop();
 
 private:
     HWND m_hwnd = nullptr;
+    NOTIFYICONDATAW m_nid = {};
+    bool m_exitRequested = false;
+
 
     HWND m_hBtnAddFolder = nullptr;
     HWND m_hBtnSettings = nullptr;
@@ -135,6 +140,11 @@ private:
     void OnRefresh();
     void StartMonitorForFolder(const std::wstring& path);
     void StopAllMonitors();
+    void AddTrayIcon();
+    void RemoveTrayIcon();
+    void ShowFromTray();
+    void EnableBackgroundAutostart();
+
     void GoBack();
     void OnCommand(int id);
 

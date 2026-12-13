@@ -72,7 +72,18 @@ HWND MainWindow::Create(HINSTANCE hInstance) {
     wc.hInstance = hInstance;
     wc.lpszClassName = ChronoFile::Strings::APP_NAME;
     wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+    {
+        wchar_t exePath[MAX_PATH];
+        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        std::wstring dir(exePath);
+        size_t slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) dir = dir.substr(0, slash);
+        std::wstring icoPath = dir + L"/app.ico";
+        HICON hIcon = (HICON)LoadImageW(nullptr, icoPath.c_str(), IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+        if (!hIcon) hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        wc.hIcon = hIcon;
+        wc.hIconSm = hIcon;
+    }
     wc.hbrBackground = m_hbrWindow;
 
     if (!RegisterClassExW(&wc)) {
@@ -126,9 +137,9 @@ void MainWindow::CreateControls(HWND hwnd) {
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAddFolder, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    m_hBtnUnwatch = CreateWindowExW(0, L"BUTTON", L"Отвязать папку",
+    m_hBtnUnwatch = CreateWindowExW(0, L"BUTTON", L"- Папка",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp, (toolbarH - btnH) / 2, 120, btnH,
+        pad + 100 + sp, (toolbarH - btnH) / 2, 100, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_UNWATCH,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnUnwatch, WM_SETFONT, (WPARAM)m_hFont, TRUE);
@@ -136,14 +147,14 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     m_hBtnRefresh = CreateWindowExW(0, L"BUTTON", L"Обновить",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp + 120 + sp, (toolbarH - btnH) / 2, 90, btnH,
+        pad + 100 + sp + 100 + sp, (toolbarH - btnH) / 2, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_REFRESH,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnRefresh, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
     m_hBtnAbout = CreateWindowExW(0, L"BUTTON", L"О программе",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp + 120 + sp + 90 + sp, (toolbarH - btnH) / 2, 120, btnH,
+        pad + 100 + sp + 100 + sp + 90 + sp, (toolbarH - btnH) / 2, 120, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ABOUT,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAbout, WM_SETFONT, (WPARAM)m_hFont, TRUE);
@@ -164,7 +175,7 @@ void MainWindow::CreateControls(HWND hwnd) {
     SendMessageW(m_hBtnFileHistory, WM_SETFONT, (WPARAM)m_hFont, TRUE);
     EnableWindow(m_hBtnFileHistory, FALSE);
 
-    m_hBtnFileOpen = CreateWindowExW(0, L"BUTTON", L"Открыть",
+    m_hBtnFileOpen = CreateWindowExW(0, L"BUTTON", L"Открыть версию",
         WS_CHILD | BS_PUSHBUTTON, 0, 0, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_FILE_OPEN,
         GetModuleHandleW(nullptr), nullptr);
@@ -315,10 +326,12 @@ void MainWindow::LayoutControls(int width, int height) {
     // Подогнать ширины колонок сайдбара под ширину панели (без обрезки даты)
     if (m_hSidebar) {
         // вычитаем рамку и возможный скролл
-        int inner = sidebarW - 2;
-        if (inner < 180) inner = 180;
+        RECT src = {};
+        GetClientRect(m_hSidebar, &src);
+        int inner = src.right - src.left;
+        if (inner < 180) inner = sidebarW;
         int wFiles = 48;
-        int wDate = 120;
+        int wDate = 118;
         int wFolder = inner - wFiles - wDate;
         if (wFolder < 70) wFolder = 70;
         ListView_SetColumnWidth(m_hSidebar, 0, wFolder);
@@ -343,7 +356,11 @@ void MainWindow::LayoutControls(int width, int height) {
         int labelX = contentX + pad + 100;
         int labelW = contentW - pad - 110;
         if (showRestore) {
-            labelW -= 120;
+            labelW -= 250;
+            if (m_hBtnFileOpen)
+                hdwp = DeferWindowPos(hdwp, m_hBtnFileOpen, nullptr,
+                    contentX + contentW - pad - 250, toolbarH + 1 + (headerH - btnH) / 2,
+                    130, btnH, SWP_NOZORDER);
             if (m_hBtnRestore)
                 hdwp = DeferWindowPos(hdwp, m_hBtnRestore, nullptr,
                     contentX + contentW - pad - 110, toolbarH + 1 + (headerH - btnH) / 2,
@@ -354,7 +371,7 @@ void MainWindow::LayoutControls(int width, int height) {
                 labelX, toolbarH + 1, labelW, headerH, SWP_NOZORDER);
     }
     else if (showFileActions) {
-        int labelWidth = contentW - 350 - pad * 2;
+        int labelWidth = contentW - 250 - pad * 2;
         if (labelWidth < 100) labelWidth = 100;
         if (m_hLabelHeader)
             hdwp = DeferWindowPos(hdwp, m_hLabelHeader, nullptr,
@@ -362,12 +379,9 @@ void MainWindow::LayoutControls(int width, int height) {
         if (m_hBtnFileHistory)
             hdwp = DeferWindowPos(hdwp, m_hBtnFileHistory, nullptr,
                 contentX + pad + labelWidth + 10, toolbarH + 1 + (headerH - btnH) / 2, 90, btnH, SWP_NOZORDER);
-        if (m_hBtnFileOpen)
-            hdwp = DeferWindowPos(hdwp, m_hBtnFileOpen, nullptr,
-                contentX + pad + labelWidth + 110, toolbarH + 1 + (headerH - btnH) / 2, 90, btnH, SWP_NOZORDER);
         if (m_hBtnFileRemove)
             hdwp = DeferWindowPos(hdwp, m_hBtnFileRemove, nullptr,
-                contentX + pad + labelWidth + 210, toolbarH + 1 + (headerH - btnH) / 2, 130, btnH, SWP_NOZORDER);
+                contentX + pad + labelWidth + 110, toolbarH + 1 + (headerH - btnH) / 2, 130, btnH, SWP_NOZORDER);
     }
     else {
         if (m_hLabelHeader)
@@ -410,13 +424,15 @@ void MainWindow::ShowView(ContentView view) {
     case ContentView::Files:
         ShowWindow(m_hListFiles, SW_SHOW);
         ShowWindow(m_hBtnFileHistory, SW_SHOW);
-        ShowWindow(m_hBtnFileOpen, SW_SHOW);
         ShowWindow(m_hBtnFileRemove, SW_SHOW);
         break;
     case ContentView::History:
         ShowWindow(m_hListHistory, SW_SHOW);
+        ShowWindow(m_hBtnFileOpen, SW_SHOW);
         ShowWindow(m_hBtnRestore, SW_SHOW);
         ShowWindow(m_hBtnBack, SW_SHOW);
+        EnableWindow(m_hBtnFileOpen, m_selectedVersionIndex >= 0);
+        EnableWindow(m_hBtnRestore, m_selectedVersionIndex >= 0);
         break;
     case ContentView::Diff:
         ShowWindow(m_hDiffPanel, SW_SHOW);
@@ -439,7 +455,6 @@ void MainWindow::UpdateHeader(const std::wstring& text, bool showBack) {
 
 void MainWindow::UpdateFileActionButtons(bool enable) {
     EnableWindow(m_hBtnFileHistory, enable);
-    EnableWindow(m_hBtnFileOpen, enable);
     bool canRemove = false;
     if (enable && m_selectedFileIndex >= 0 && m_selectedFileIndex < (int)m_currentFiles.size())
         canRemove = m_currentFiles[m_selectedFileIndex].deleted;
@@ -609,11 +624,24 @@ void MainWindow::OnFileHistoryClicked() {
 }
 
 void MainWindow::OnFileOpenClicked() {
-    if (m_selectedFileIndex < 0) return;
-    const auto& f = m_currentFiles[m_selectedFileIndex];
-
-    // Открываем текущий файл на диске
-    ShellExecuteW(m_hwnd, L"open", f.fullPath.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (!m_storage) return;
+    if (m_selectedVersionIndex < 0 || m_selectedVersionIndex >= (int)m_currentVersions.size()) {
+        MessageBoxW(m_hwnd, L"Выберите версию в списке истории.", L"ChronoFile",
+            MB_OK | MB_ICONINFORMATION);
+        return;
+    }
+    int64_t vid = m_currentVersions[m_selectedVersionIndex].id;
+    std::wstring path = m_storage->MaterializeVersion(vid);
+    if (path.empty()) {
+        MessageBoxW(m_hwnd, L"Не удалось подготовить файл версии из хранилища.",
+            L"ChronoFile", MB_OK | MB_ICONERROR);
+        return;
+    }
+    HINSTANCE hi = ShellExecuteW(m_hwnd, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if ((INT_PTR)hi <= 32) {
+        MessageBoxW(m_hwnd, L"Не удалось открыть файл. Смотрите папку storage/temp.",
+            L"ChronoFile", MB_OK | MB_ICONWARNING);
+    }
 }
 
 void MainWindow::OnFileRemoveClicked() {
@@ -643,16 +671,16 @@ void MainWindow::OnFileRemoveClicked() {
 
 void MainWindow::OnUnwatchFolder() {
     if (m_selectedFolderIndex < 0 || m_selectedFolderIndex >= (int)m_folders.size() || !m_db) {
-        MessageBoxW(m_hwnd, L"Сначала выберите папку в списке слева.", L"Отвязать папку",
+        MessageBoxW(m_hwnd, L"Сначала выберите папку в списке слева.", L"ChronoFile",
             MB_OK | MB_ICONINFORMATION);
         return;
     }
     const auto folder = m_folders[m_selectedFolderIndex];
     std::wstring msg =
-        L"Отвязать папку от отслеживания?\n\n" + folder.path +
+        L"Убрать папку из отслеживания?\n\n" + folder.path +
         L"\n\nВНИМАНИЕ: будут удалены все записи о файлах и все сохранённые версии этой папки.\n"
         L"Сами файлы на диске не изменятся.";
-    if (MessageBoxW(m_hwnd, msg.c_str(), L"Отвязать папку", MB_YESNO | MB_ICONWARNING) != IDYES)
+    if (MessageBoxW(m_hwnd, msg.c_str(), L"Убрать папку", MB_YESNO | MB_ICONWARNING) != IDYES)
         return;
 
     int64_t id = folder.id;
@@ -827,6 +855,62 @@ void MainWindow::StopAllMonitors() {
     m_monitorThreads.clear();
     m_monitors.clear();
 }
+
+void MainWindow::AddTrayIcon() {
+    ZeroMemory(&m_nid, sizeof(m_nid));
+    m_nid.cbSize = sizeof(NOTIFYICONDATAW);
+    m_nid.hWnd = m_hwnd;
+    m_nid.uID = 1;
+    m_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    m_nid.uCallbackMessage = ChronoFile::Const::WM_TRAYICON;
+    {
+        wchar_t exePath[MAX_PATH];
+        GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        std::wstring dir(exePath);
+        size_t slash = dir.find_last_of(L"\\/");
+        if (slash != std::wstring::npos) dir = dir.substr(0, slash);
+        std::wstring icoPath = dir + L"/app.ico";
+        HICON hIcon = (HICON)LoadImageW(nullptr, icoPath.c_str(), IMAGE_ICON, 16, 16, LR_LOADFROMFILE);
+        if (!hIcon) hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+        m_nid.hIcon = hIcon;
+    }
+    wcscpy_s(m_nid.szTip, L"ChronoFile — мониторинг папок");
+    Shell_NotifyIconW(NIM_ADD, &m_nid);
+}
+
+void MainWindow::RemoveTrayIcon() {
+    if (m_nid.hWnd)
+        Shell_NotifyIconW(NIM_DELETE, &m_nid);
+    ZeroMemory(&m_nid, sizeof(m_nid));
+}
+
+void MainWindow::MinimizeToTray() {
+    AddTrayIcon();
+    ShowWindow(m_hwnd, SW_HIDE);
+}
+
+void MainWindow::ShowFromTray() {
+    ShowWindow(m_hwnd, SW_SHOW);
+    ShowWindow(m_hwnd, SW_MAXIMIZE);
+    SetForegroundWindow(m_hwnd);
+}
+
+void MainWindow::EnableBackgroundAutostart() {
+    wchar_t exePath[MAX_PATH];
+    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+    std::wstring cmd = std::wstring(L"\"") + exePath + L"\" /background";
+    HKEY key = nullptr;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+        0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr) == ERROR_SUCCESS) {
+        RegSetValueExW(key, L"ChronoFile", 0, REG_SZ,
+            (const BYTE*)cmd.c_str(), (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
+        RegCloseKey(key);
+    }
+}
+
+
+
 
 void MainWindow::GoBack() {
     if (m_currentView == ContentView::Diff) {
@@ -1104,6 +1188,12 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 
     case WM_NOTIFY: {
         NMHDR* hdr = (NMHDR*)lParam;
+        if (hdr && (hdr->code == HDN_BEGINTRACKW || hdr->code == HDN_BEGINTRACKA ||
+            hdr->code == HDN_DIVIDERDBLCLICKW || hdr->code == HDN_DIVIDERDBLCLICKA)) {
+            HWND hHdr = ListView_GetHeader(self->m_hSidebar);
+            if (hdr->hwndFrom == hHdr)
+                return TRUE;
+        }
 
         if (hdr->idFrom == ChronoFile::Const::ID_LIST_FOLDERS) {
             if (hdr->code == NM_CLICK || hdr->code == LVN_ITEMCHANGED) {
@@ -1152,10 +1242,40 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     }
 
     case WM_CLOSE:
+        if (!self->m_exitRequested) {
+            self->MinimizeToTray();
+            return 0;
+        }
+        self->RemoveTrayIcon();
         DestroyWindow(hwnd);
         return 0;
 
+    case ChronoFile::Const::WM_TRAYICON:
+        if (lParam == WM_LBUTTONDBLCLK || lParam == WM_LBUTTONUP) {
+            self->ShowFromTray();
+        }
+        else if (lParam == WM_RBUTTONUP) {
+            POINT pt;
+            GetCursorPos(&pt);
+            HMENU menu = CreatePopupMenu();
+            AppendMenuW(menu, MF_STRING, ChronoFile::Const::ID_TRAY_SHOW, L"Открыть ChronoFile");
+            AppendMenuW(menu, MF_STRING, ChronoFile::Const::ID_TRAY_EXIT, L"Выход");
+            SetForegroundWindow(hwnd);
+            int cmd = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_BOTTOMALIGN | TPM_RIGHTALIGN,
+                pt.x, pt.y, 0, hwnd, nullptr);
+            DestroyMenu(menu);
+            if (cmd == ChronoFile::Const::ID_TRAY_SHOW)
+                self->ShowFromTray();
+            else if (cmd == ChronoFile::Const::ID_TRAY_EXIT) {
+                self->m_exitRequested = true;
+                self->RemoveTrayIcon();
+                DestroyWindow(hwnd);
+            }
+        }
+        return 0;
+
     case WM_DESTROY:
+        self->RemoveTrayIcon();
         PostQuitMessage(0);
         return 0;
     }

@@ -48,9 +48,11 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
         int argc = 0;
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argc > 1) {
-            db.AddWatchFolder(argv[1]);
+            for (int i = 1; i < argc; ++i) {
+                if (argv[i][0] != L'/' && argv[i][0] != L'-')
+                    db.AddWatchFolder(argv[i]);
+            }
         }
-        if (argv) LocalFree(argv);
 
         MainWindow mainWindow(&db, &storage);
         if (!mainWindow.Create(hInstance)) {
@@ -58,9 +60,23 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
             return 1;
         }
 
-        // Мониторы стартуют внутри MainWindow после Create (Reload + Start)
-        mainWindow.Show();
+        bool background = false;
+        if (argc > 1) {
+            for (int i = 1; i < argc; ++i) {
+                if (argv && (wcscmp(argv[i], L"/background") == 0 || wcscmp(argv[i], L"--background") == 0))
+                    background = true;
+            }
+        }
+
+        if (background) {
+            mainWindow.MinimizeToTray();
+        }
+        else {
+            mainWindow.Show();
+        }
         mainWindow.RunMessageLoop();
+
+        if (argv) LocalFree(argv);
 
     }
     catch (const std::exception& ex) {
