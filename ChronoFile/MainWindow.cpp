@@ -130,16 +130,16 @@ void MainWindow::CreateControls(HWND hwnd) {
     const int sp = ChronoFile::Layout::BUTTON_SPACING;
     const int toolbarH = ChronoFile::Layout::TOOLBAR_HEIGHT;
 
-    m_hBtnAddFolder = CreateWindowExW(0, L"BUTTON", L"+ Папка",
+    m_hBtnAddFolder = CreateWindowExW(0, L"BUTTON", L"Добавить папку",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad, (toolbarH - btnH) / 2, 100, btnH,
+        pad, (toolbarH - btnH) / 2, 130, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ADD_FOLDER,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAddFolder, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
-    m_hBtnUnwatch = CreateWindowExW(0, L"BUTTON", L"- Папка",
+    m_hBtnUnwatch = CreateWindowExW(0, L"BUTTON", L"Убрать папку",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp, (toolbarH - btnH) / 2, 100, btnH,
+        pad + 130 + sp, (toolbarH - btnH) / 2, 120, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_UNWATCH,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnUnwatch, WM_SETFONT, (WPARAM)m_hFont, TRUE);
@@ -147,14 +147,14 @@ void MainWindow::CreateControls(HWND hwnd) {
 
     m_hBtnRefresh = CreateWindowExW(0, L"BUTTON", L"Обновить",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp + 100 + sp, (toolbarH - btnH) / 2, 90, btnH,
+        pad + 130 + sp + 120 + sp, (toolbarH - btnH) / 2, 90, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_REFRESH,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnRefresh, WM_SETFONT, (WPARAM)m_hFont, TRUE);
 
     m_hBtnAbout = CreateWindowExW(0, L"BUTTON", L"О программе",
         WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
-        pad + 100 + sp + 100 + sp + 90 + sp, (toolbarH - btnH) / 2, 120, btnH,
+        pad + 130 + sp + 120 + sp + 90 + sp, (toolbarH - btnH) / 2, 120, btnH,
         hwnd, (HMENU)(INT_PTR)ChronoFile::Const::ID_BTN_ABOUT,
         GetModuleHandleW(nullptr), nullptr);
     SendMessageW(m_hBtnAbout, WM_SETFONT, (WPARAM)m_hFont, TRUE);
@@ -725,7 +725,8 @@ void MainWindow::OnFileCompareClicked() {
 void MainWindow::OnVersionSelected(int index) {
     if (index < 0 || index >= (int)m_currentVersions.size()) return;
     m_selectedVersionIndex = index;
-    EnableWindow(m_hBtnRestore, TRUE);
+    if (m_hBtnRestore) EnableWindow(m_hBtnRestore, TRUE);
+    if (m_hBtnFileOpen) EnableWindow(m_hBtnFileOpen, TRUE);
 
     // Двойной клик — сравнение с предыдущей
     if (index + 1 < (int)m_currentVersions.size()) {
@@ -1225,11 +1226,14 @@ LRESULT CALLBACK MainWindow::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         }
 
         if (hdr->idFrom == ChronoFile::Const::ID_LIST_HISTORY) {
-            if (hdr->code == LVN_ITEMCHANGED) {
+            if (hdr->code == LVN_ITEMCHANGED || hdr->code == NM_CLICK) {
                 NMLISTVIEW* lv = (NMLISTVIEW*)lParam;
-                if ((lv->uNewState & LVIS_SELECTED) && lv->iItem >= 0) {
-                    self->m_selectedVersionIndex = lv->iItem;
-                    EnableWindow(self->m_hBtnRestore, TRUE);
+                if (lv->iItem >= 0) {
+                    if (hdr->code == NM_CLICK || (lv->uNewState & LVIS_SELECTED)) {
+                        self->m_selectedVersionIndex = lv->iItem;
+                        if (self->m_hBtnRestore) EnableWindow(self->m_hBtnRestore, TRUE);
+                        if (self->m_hBtnFileOpen) EnableWindow(self->m_hBtnFileOpen, TRUE);
+                    }
                 }
             }
             if (hdr->code == NM_DBLCLK) {
