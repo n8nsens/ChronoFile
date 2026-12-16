@@ -89,22 +89,41 @@ void Monitor::Start() {
             std::wstring filename(info->FileName, charCount);
             std::wstring absPath = m_watchPath + L"\\" + filename;
 
+            if (Utils::ShouldIgnoreFile(filename)) {
+                if (info->NextEntryOffset == 0) break;
+                offset += info->NextEntryOffset;
+                continue;
+            }
+
             DWORD attrs = GetFileAttributesW(absPath.c_str());
-            bool isDirectory = (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY));
+            if (attrs == INVALID_FILE_ATTRIBUTES) {
+                if (info->NextEntryOffset == 0) break;
+                offset += info->NextEntryOffset;
+                continue;
+            }
+            if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+                if (info->NextEntryOffset == 0) break;
+                offset += info->NextEntryOffset;
+                continue;
+            }
 
-            if (!isDirectory && !Utils::ShouldIgnoreFile(filename)) {
-                wprintf(L"%ls %ls\n", Utils::ActionToString(info->Action), filename.c_str());
-                m_storage->LogEvent(Utils::ActionToString(info->Action), filename);
+            if (!m_storage) {
+                if (info->NextEntryOffset == 0) break;
+                offset += info->NextEntryOffset;
+                continue;
+            }
 
-                if (info->Action == FILE_ACTION_ADDED ||
-                    info->Action == FILE_ACTION_MODIFIED ||
-                    info->Action == FILE_ACTION_RENAMED_NEW_NAME) {
-                    m_storage->AddPendingFile(absPath);
-                }
-                else if (info->Action == FILE_ACTION_REMOVED ||
-                    info->Action == FILE_ACTION_RENAMED_OLD_NAME) {
-                    m_storage->RemovePendingFile(absPath);
-                }
+            wprintf(L"%ls %ls\n", Utils::ActionToString(info->Action), filename.c_str());
+            m_storage->LogEvent(Utils::ActionToString(info->Action), filename);
+
+            if (info->Action == FILE_ACTION_ADDED ||
+                info->Action == FILE_ACTION_MODIFIED ||
+                info->Action == FILE_ACTION_RENAMED_NEW_NAME) {
+                m_storage->AddPendingFile(absPath);
+            }
+            else if (info->Action == FILE_ACTION_REMOVED ||
+                info->Action == FILE_ACTION_RENAMED_OLD_NAME) {
+                m_storage->RemovePendingFile(absPath);
             }
 
             if (info->NextEntryOffset == 0) break;

@@ -82,14 +82,17 @@ void Storage::WriteToLog(const std::wstring& msg) {
 
 void Storage::LogEvent(const wchar_t* action, const std::wstring& filename) {
     std::wstring msg = Utils::GetTimestamp() + L" " + action + L": " + filename + L"\r\n";
+    std::lock_guard<std::mutex> lock(m_logMutex);
     WriteToLog(msg);
 }
 
 void Storage::AddPendingFile(const std::wstring& absPath) {
+    std::lock_guard<std::mutex> lock(m_pendingMutex);
     m_pendingFiles[absPath] = std::chrono::steady_clock::now();
 }
 
 void Storage::RemovePendingFile(const std::wstring& absPath) {
+    std::lock_guard<std::mutex> lock(m_pendingMutex);
     m_pendingFiles.erase(absPath);
 }
 
@@ -143,11 +146,17 @@ std::wstring Storage::GetBlobPath(const std::string& sha256) const {
 
 void Storage::ProcessPendingFiles() {
     if (!m_db) return;
+    std::lock_guard<std::mutex> lock(m_pendingMutex);
     auto now = std::chrono::steady_clock::now();
 
     for (auto it = m_pendingFiles.begin(); it != m_pendingFiles.end(); ) {
         if (now - it->second >= m_debounceDuration) {
             std::wstring absPath = it->first;
+            DWORD attrs = GetFileAttributesW(absPath.c_str());
+            if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+                it = m_pendingFiles.erase(it);
+                continue;
+            }
             std::wstring hash = Hasher::ComputeSHA256(absPath);
 
             if (hash.empty()) {

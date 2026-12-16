@@ -2,6 +2,7 @@
 #include <string>
 #include <map>
 #include <chrono>
+#include <mutex>
 #include <windows.h>
 #include "Database.h"
 
@@ -31,6 +32,8 @@ public:
 private:
     HANDLE m_hLogFile = INVALID_HANDLE_VALUE;
     std::map<std::wstring, std::chrono::steady_clock::time_point> m_pendingFiles;
+    std::mutex m_pendingMutex;
+    std::mutex m_logMutex;
     const std::chrono::seconds m_debounceDuration{ 2 };
     Database* m_db = nullptr;
 

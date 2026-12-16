@@ -1032,7 +1032,6 @@ void MainWindow::ShowTextDiff(int64_t versionIdA, int64_t versionIdB) {
 
     if (linesA.empty() && linesB.empty()) {
         AppendDiffLine(L"Файл бинарный или пустой. Текстовый diff: TXT, код, md, json…", colMeta);
-        AppendDiffLine(L"DOCX/XLSX: структурное сравнение (абзацы, таблицы, ячейки, изображения).", colMeta);
         SendMessageW(m_hDiffPanel, WM_SETREDRAW, TRUE, 0);
         InvalidateRect(m_hDiffPanel, nullptr, TRUE);
         return;
